@@ -2,6 +2,8 @@
 
 Webapp, die eine Sonnenuhr für einen bestimmten Standort berechnet und als 3D-Modell für den 3D-Drucker ausgibt.
 
+**[App öffnen](https://lichtbaendiger.github.io/sundial/)**
+
 ![Wanduhr](assets/wand.jpg)
 
 ## Funktionen
@@ -18,12 +20,9 @@ Webapp, die eine Sonnenuhr für einen bestimmten Standort berechnet und als 3D-M
 - 3D-Vorschau mit Himmelsrichtungen und dem echten Sonnenstand zu jeder Uhrzeit
 - Ausgabe als STL oder OBJ in Millimetern
 
-## Starten
+## Lokal starten
 
-Es gibt keinen Build-Schritt. Die App besteht aus statischen Dateien und läuft direkt auf GitHub Pages:
-Settings → Pages → Deploy from a branch → `main`, Ordner `/ (root)`.
-
-Lokal:
+Die App besteht aus statischen Dateien, es gibt keinen Build-Schritt.
 
 ```sh
 npm start        # http://localhost:8000
