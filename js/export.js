@@ -49,24 +49,23 @@ Ks 0 0 0
 d 1
 `;
 
-/** Liefert {name, data, type} für den Download. */
-export function makeDownload(model, { format, twoColor, name }) {
+/** Packt Modell und Textdatei in ein ZIP und liefert {name, data, type} für den Download. */
+export function makeDownload(model, { format, twoColor, name, info }) {
+  const files = {};
   if (format === 'stl') {
-    if (!twoColor) return { name: `${name}.stl`, data: toSTL(model.whole), type: 'model/stl' };
-    return zip(name, {
-      [`${name}-weiss.stl`]: toSTL(model.body),
-      [`${name}-schwarz.stl`]: toSTL(model.dark),
-      [`${name}-komplett.stl`]: toSTL(model.whole),
-    });
-  }
-  if (!twoColor) return { name: `${name}.obj`, data: toOBJ([{ name: 'Sonnenuhr', mesh: model.whole }]), type: 'model/obj' };
-  return zip(name, {
-    [`${name}.obj`]: toOBJ([
+    if (twoColor) {
+      files[`${name}-weiss.stl`] = toSTL(model.body);
+      files[`${name}-schwarz.stl`] = toSTL(model.dark);
+      files[`${name}-komplett.stl`] = toSTL(model.whole);
+    } else files[`${name}.stl`] = toSTL(model.whole);
+  } else if (twoColor) {
+    files[`${name}.obj`] = toOBJ([
       { name: 'Koerper', material: 'weiss', mesh: model.body },
       { name: 'Schrift_und_Dreieck', material: 'schwarz', mesh: model.dark },
-    ], `${name}.mtl`),
-    [`${name}.mtl`]: strToU8(MTL),
-  });
+    ], `${name}.mtl`);
+    files[`${name}.mtl`] = strToU8(MTL);
+  } else files[`${name}.obj`] = toOBJ([{ name: 'Sonnenuhr', mesh: model.whole }]);
+  // Die Kennung am Anfang (BOM) sorgt überall für richtige Umlaute.
+  files[`${name}.txt`] = strToU8(`\uFEFF${info}`);
+  return { name: `${name}.zip`, data: zipSync(files, { level: 6 }), type: 'application/zip' };
 }
-
-const zip = (name, files) => ({ name: `${name}.zip`, data: zipSync(files, { level: 6 }), type: 'application/zip' });

@@ -3,6 +3,7 @@ import { createDial } from './dial.js';
 import { FONTS, loadFont, fontFromBuffer } from './font.js';
 import { buildModel, initModeler } from './model.js';
 import { makeDownload } from './export.js';
+import { describeDial } from './info.js';
 import { Preview } from './preview.js';
 import { SiteMap, searchPlace, gpsPosition } from './map.js';
 
@@ -12,7 +13,7 @@ const komma = (x, n = 1) => x.toFixed(n).replace('.', ',').replace(/,0+$/, '');
 
 const state = {
   step: 'montage', mount: null, lat: null, lon: null, place: '', align: 'nord', northSide: 1, wallAzimuth: 180, wallSeen: false, tz: null,
-  time: null, colors: 'zwei', shape: 'rund', roman: false, font: 'cinzel', customFont: null,
+  time: null, colors: 'zwei', shape: 'rund', roman: false, font: 'cinzel', customFont: null, customFontName: '',
   halfHours: true, holes: false, format: 'stl',
   size: 160, width: 200, height: 140, corner: 14, digitHeight: 9, plate: 5, relief: 1.2, gnomonWidth: 3,
   tipRadius: 0, gnomonHeight: null, // null: so hoch, wie es auf die Platte passt
@@ -351,8 +352,9 @@ $('#schriftdatei').onchange = async (e) => {
     const buffer = await file.arrayBuffer();
     const font = fontFromBuffer(buffer.slice(0));
     document.fonts.add(await new FontFace('z-eigene', buffer).load());
-    state.customFont = font;
     const name = file.name.replace(/\.\w+$/, '');
+    state.customFont = font;
+    state.customFontName = name;
     let r = $('[name=schrift][value=eigene]');
     if (r) r.closest('label').querySelector('small').textContent = name; else r = fontTile('eigene', name);
     r.checked = true;
@@ -469,9 +471,9 @@ function showPrint() {
     : toNorth() ? `Bodenuhr in Nord-Süd-Richtung, lesbar von ${compassName(readerNorth())}` : `Bodenuhr, Unterkante nach ${direction(state.wallAzimuth)}`;
   $('#zusammenfassung').textContent = `${where}${state.place ? `, ${state.place}` : ''}, ${state.time === 'sommer' ? 'Sommerzeit' : 'Winterzeit'}. Druckmaß ${plateSize().map((x) => komma(x)).join(' × ')} × ${komma(model.height)} mm.`;
   $('#laden').textContent = `${stl ? 'STL' : 'OBJ'} herunterladen`;
-  $('#inhalt').textContent = !two ? 'Eine Datei, alles in einem Körper.'
-    : stl ? 'ZIP mit drei Dateien: weißer Körper, schwarze Teile und beides zusammen. STL speichert keine Farben, deshalb sind die Teile getrennt.'
-      : 'ZIP mit OBJ und Farbdatei (MTL). Der weiße Körper und die schwarzen Teile sind getrennte Objekte.';
+  $('#inhalt').textContent = `${!two ? `ZIP mit der ${stl ? 'STL' : 'OBJ'}-Datei, alles in einem Körper.`
+    : stl ? 'ZIP mit drei STL-Dateien: weißer Körper, schwarze Teile und beides zusammen. STL speichert keine Farben, deshalb sind die Teile getrennt.'
+      : 'ZIP mit OBJ und Farbdatei (MTL). Der weiße Körper und die schwarzen Teile sind getrennte Objekte.'} Dazu kommt eine Textdatei mit allen Einstellungen und deinem Standort.`;
   list('#druck-tipps', [
     'Flach mit der Rückseite aufs Druckbett legen. Stützen sind nicht nötig.',
     ...(two ? [
@@ -494,11 +496,19 @@ function showPrint() {
   ]);
 }
 
+const infoText = () => describeDial({
+  mount: state.mount, lat: state.lat, lon: state.lon, place: state.place, azimuth: azimuth(), toNorth: toNorth(),
+  zone: state.tz.zone, hasDst: state.tz.hasDst, summer: state.time === 'sommer', utcOffset: utcOffset(),
+  shape: state.shape, plate: state.plate, relief: state.relief, digitHeight: state.digitHeight, tipRadius: state.tipRadius,
+  fontName: state.font === 'eigene' ? state.customFontName : FONTS.find((f) => f.id === state.font).name,
+  roman: state.roman, halfHours: state.halfHours, twoColor: state.colors === 'zwei',
+}, dial, model, new Date());
+
 $('#laden').onclick = () => {
   const slug = state.place.toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss')
     .normalize('NFD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   const file = makeDownload(model, {
-    format: state.format, twoColor: state.colors === 'zwei',
+    format: state.format, twoColor: state.colors === 'zwei', info: infoText(),
     name: ['sonnenuhr', state.mount, slug, state.time === 'sommer' ? 'sommerzeit' : 'winterzeit'].filter(Boolean).join('-'),
   });
   const a = document.createElement('a');

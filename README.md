@@ -18,7 +18,7 @@ Webapp, die eine Sonnenuhr für einen bestimmten Standort berechnet und als 3D-M
 - Größe, Höhe, Dicke und Rundung des Dreiecks, Ziffernhöhe, Plattendicke, Reliefhöhe und Schriftart einstellbar, eigene Schriften (TTF, OTF, WOFF) möglich
 - Schrift und Dreieck schwarz auf weißem Körper, oder alles einfarbig
 - 3D-Vorschau mit Himmelsrichtungen und dem echten Sonnenstand zu jeder Uhrzeit
-- Ausgabe als STL oder OBJ in Millimetern
+- Ausgabe als STL oder OBJ in Millimetern, im ZIP mit einer Textdatei aller Einstellungen
 
 ## Lokal starten
 
@@ -49,6 +49,7 @@ Bei Ost- und Westwänden und nahe am Äquator verläuft die Erdachse fast parall
 | `js/font.js` | Schriften in Konturen umwandeln |
 | `js/model.js` | 3D-Körper |
 | `js/export.js` | STL, OBJ, ZIP |
+| `js/info.js` | Textdatei mit den Einstellungen |
 | `js/map.js` | Karte, Ortssuche, GPS |
 | `js/preview.js` | 3D-Vorschau |
 | `js/main.js` | Bedienung |

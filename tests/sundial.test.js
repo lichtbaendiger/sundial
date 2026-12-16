@@ -6,6 +6,7 @@ import { createDial, hourLabel } from '../js/dial.js';
 import { fontFromBuffer } from '../js/font.js';
 import { buildModel } from '../js/model.js';
 import { makeDownload, toSTL } from '../js/export.js';
+import { describeDial } from '../js/info.js';
 
 const font = fontFromBuffer(new Uint8Array(readFileSync(new URL('../fonts/cinzel.woff', import.meta.url))).buffer);
 const BASE = {
@@ -208,6 +209,34 @@ test('Sommerzeit verschiebt die Ziffern um eine Stunde', () => {
 test('Dateien', async () => {
   const m = await buildModel(dialFor({})[1], font, { plate: 5, relief: 1.2 });
   assert.equal(toSTL(m.whole).length, 84 + 50 * m.whole.indices.length / 3);
-  assert.equal(makeDownload(m, { format: 'obj', twoColor: true, name: 'x' }).name, 'x.zip');
-  assert.equal(makeDownload(m, { format: 'stl', twoColor: false, name: 'x' }).name, 'x.stl');
+  const expected = {
+    'stl true': ['x-weiss.stl', 'x-schwarz.stl', 'x-komplett.stl', 'x.txt'], 'stl false': ['x.stl', 'x.txt'],
+    'obj true': ['x.obj', 'x.mtl', 'x.txt'], 'obj false': ['x.obj', 'x.txt'],
+  };
+  for (const format of ['stl', 'obj']) for (const twoColor of [true, false]) {
+    const f = makeDownload(m, { format, twoColor, name: 'x', info: 'Höhe' });
+    assert.equal(f.name, 'x.zip');
+    const raw = Buffer.from(f.data).toString('latin1');
+    const names = [...raw.matchAll(/PK\x01\x02[\s\S]{42}(x[-.\w]*?\.(?:stl|obj|mtl|txt))/g)].map((q) => q[1]);
+    assert.deepEqual(names, expected[`${format} ${twoColor}`]);
+  }
+});
+
+test('Textdatei nennt die tatsächlichen Maße', async () => {
+  const p = {
+    mount: 'boden', lat: 47.26543, lon: 11.39277, place: 'Innsbruck', azimuth: 157.4, toNorth: false, zone: 'Europe/Vienna', hasDst: true,
+    summer: true, utcOffset: 2, shape: 'rechteck', plate: 5, relief: 1.2, digitHeight: 9, tipRadius: 999, fontName: 'Cinzel',
+    roman: true, halfHours: true, twoColor: true,
+  };
+  const d = dialFor({ ...p, shape: 'eckig', width: 200, height: 120, corner: 999, holes: true })[1];
+  const m = await buildModel(d, font, { plate: 5, relief: 1.2 });
+  const text = describeDial(p, d, m, new Date(2026, 11, 6, 9, 5));
+  for (const part of ['06.12.2026, 09:05 Uhr', '47,26543° Nord', 'Südsüdosten (Unterkante zeigt nach 157,4°)', 'Sommerzeit (UTC+2)', 'Europe/Vienna',
+    'rechteckig', '200 mm', '120 mm', '60 mm', 'römisch', 'aus Platzgründen verkleinert', '2 Stück', 'bei 5 mm Höhe']) assert.ok(text.includes(part), `${part}\n${text}`);
+  assert.ok(!/undefined|NaN|null|false|999/.test(text), text);
+  const wall = { ...p, mount: 'wand', azimuth: 90, shape: 'rund', twoColor: false, tipRadius: 0, hasDst: false, place: '', zone: null, lat: -33.87, lon: -70.6 };
+  const w = dialFor({ ...wall, utcOffset: -4, width: 160, height: 160 })[1];
+  const t = describeDial({ ...wall, utcOffset: -4 }, w, await buildModel(w, font, { plate: 5, relief: 1.2 }), new Date());
+  for (const part of ['33,87000° Süd', '70,60000° West', 'Osten (90°)', 'Normalzeit (UTC−4)', 'Schattentrapez', 'einfarbig', 'Rundung der Ecken']) assert.ok(t.includes(part), `${part}\n${t}`);
+  assert.ok(!/undefined|NaN|null|false|Ort:|Filamentwechsel/.test(t), t);
 });
