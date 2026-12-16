@@ -29,9 +29,16 @@ export async function buildModel(dial, font, dims) {
     const outline = (inset) => {
       const rx = dial.width / 2 - inset, ry = dial.height / 2 - inset;
       if (dial.shape === 'rund') return keep(CrossSection.circle(rx, 192));
-      const rc = Math.max(0.5, dial.corner - inset);
-      const core = keep(CrossSection.square([2 * (rx - rc), 2 * (ry - rc)], true));
-      return keep(core.offset(rc, 'Round', 2, 64));
+      const rc = Math.max(0, dial.corner - inset);
+      if (rc < 0.01) return keep(CrossSection.square([2 * rx, 2 * ry], true));
+      const n = Math.min(48, Math.max(6, Math.ceil(rc))), pts = [];
+      [[1, 1], [-1, 1], [-1, -1], [1, -1]].forEach(([sx, sy], q) => {
+        for (let i = 0; i <= n; i++) {
+          const a = (q + i / n) * Math.PI / 2;
+          pts.push([sx * (rx - rc) + rc * Math.cos(a), sy * (ry - rc) + rc * Math.sin(a)]);
+        }
+      });
+      return keep(CrossSection.nonZero([pts]));
     };
 
     let body = keep(outline(0).extrude(T));

@@ -149,6 +149,25 @@ test('Höhe des Schattendreiecks', async () => {
   assert.ok(Math.abs(m.height - 35) < 1e-6);
 });
 
+test('Eckenradius von scharf bis halbrund', async () => {
+  for (const [width, height, corner] of [[160, 160, 0], [160, 160, 2], [160, 160, 80], [160, 160, 999], [240, 120, 0], [240, 120, 60], [100, 200, 35]]) {
+    for (const c of [{ mount: 'boden', azimuth: 225 }, { azimuth: 180 }]) {
+      const d = dialFor({ ...c, shape: 'eckig', width, height, corner, digitHeight: 7, holes: true })[1];
+      const r = Math.min(corner, width / 2, height / 2), tag = `${width}×${height} r${corner}`;
+      const onPlate = (x, y) => {
+        const dx = Math.max(0, Math.abs(x) - width / 2 + r), dy = Math.max(0, Math.abs(y) - height / 2 + r);
+        return Math.abs(x) < width / 2 && Math.abs(y) < height / 2 && (r === 0 || Math.hypot(dx, dy) < r);
+      };
+      for (const l of d.labels) for (const [i, k] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) assert.ok(onPlate(l.x + i * l.hw, l.y + k * l.hh), tag);
+      for (const l of [...d.lines, ...d.ticks]) assert.ok(onPlate(...l.a) && onPlate(...l.b), tag);
+      for (const [x, y] of d.holes) assert.ok(onPlate(x, y), tag);
+      const m = await buildModel({ ...d, holes: [] }, font, { plate: 5, relief: 1.2 });
+      const area = width * height - (4 - Math.PI) * r * r;
+      assert.ok(Math.abs(m.body.volume / 5 / area - 1) < 0.003, `${tag}: Fläche ${m.body.volume / 5} statt ${area}`);
+    }
+  }
+});
+
 test('Sommerzeit verschiebt die Ziffern um eine Stunde', () => {
   const w = dialFor({})[1], s = dialFor({ utcOffset: 2 })[1];
   const at = (d, h) => d.lines.find((l) => l.clock === h).a;

@@ -14,7 +14,7 @@ Webapp, die eine Sonnenuhr für einen bestimmten Standort berechnet und als 3D-M
 - Bodenuhr nach Norden oder parallel zu einer Linie, zum Beispiel zu Fliesen oder zur Hauswand, Ziffern um 180° drehbar
 - Winterzeit oder Sommerzeit, die Zeitzone wird aus dem Standort bestimmt
 - Schattendreieck statt Schattenstab
-- Rund, quadratisch oder rechteckig mit frei wählbaren Kantenlängen
+- Rund, quadratisch oder rechteckig mit frei wählbaren Kantenlängen und Eckenradius
 - Größe, Höhe und Dicke des Dreiecks, Ziffernhöhe, Plattendicke, Reliefhöhe und Schriftart einstellbar, eigene Schriften (TTF, OTF, WOFF) möglich
 - Schrift und Dreieck schwarz auf weißem Körper, oder alles einfarbig
 - 3D-Vorschau mit Himmelsrichtungen und dem echten Sonnenstand zu jeder Uhrzeit

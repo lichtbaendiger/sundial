@@ -50,6 +50,7 @@ const FLACH = 18 * RAD; // darunter wird aus dem Dreieck ein angehobenes Trapez
 /**
  * @param {object} p mount, lat, lon, azimuth (siehe dialBasis), utcOffset, shape ('rund'|'eckig'),
  *   width, height (bei runden Uhren beide gleich), digitHeight, gnomonWidth, roman, halfHours, holes,
+ *   corner (Eckenradius bei eckigen Uhren, 0 = scharfe Ecken),
  *   gnomonHeight (höchster Punkt über der Platte, ohne Angabe so hoch wie möglich)
  * @param {(text:string)=>{w:number,h:number}} measure Textmaße bei Ziffernhöhe 1
  */
@@ -119,7 +120,7 @@ function design(p, measure, edge) {
   const gw = p.gnomonWidth;
 
   // Passt ein Rechteck (halbe Maße a, b) um Punkt q in den Innenraum?
-  const corner = 0.18 * R;
+  const corner = Math.min(R, Math.max(0, p.corner ?? 0.18 * R));
   const inside = (q, hw, hh, inset) => {
     const rx = RX - inset, ry = RY - inset;
     if (p.shape === 'rund') return Math.hypot(Math.abs(q[0]) + hw, Math.abs(q[1]) + hh) <= rx;

@@ -14,7 +14,7 @@ const state = {
   step: 'montage', mount: null, lat: null, lon: null, place: '', align: 'nord', northSide: 1, wallAzimuth: 180, wallSeen: false, tz: null,
   time: null, colors: 'zwei', shape: 'rund', roman: false, font: 'cinzel', customFont: null,
   halfHours: true, holes: false, format: 'stl',
-  size: 160, width: 200, height: 140, digitHeight: 9, plate: 5, relief: 1.2, gnomonWidth: 3,
+  size: 160, width: 200, height: 140, corner: 14, digitHeight: 9, plate: 5, relief: 1.2, gnomonWidth: 3,
   gnomonHeight: null, // null: so hoch, wie es auf die Platte passt
 };
 const touched = new Set();
@@ -271,6 +271,7 @@ const SLIDERS = [
   ['size', 'Durchmesser', 60, 400, 5],
   ['width', 'Breite', 60, 400, 5],
   ['height', 'Höhe', 60, 400, 5],
+  ['corner', 'Radius der Ecken', 0, 80, 1],
   ['digitHeight', 'Höhe der Ziffern', 3, 30, 0.5],
   ['plate', 'Dicke der Platte', 2, 12, 0.2],
   ['relief', 'Höhe der erhabenen Schrift', 0.4, 3, 0.2],
@@ -290,9 +291,10 @@ for (const [key, label, min, max, step] of SLIDERS) {
     queueBuild();
   };
 }
-/** Ziffern und Dreieck wachsen mit der kürzeren Kante, solange sie nicht selbst eingestellt sind. */
+/** Ziffern, Dreieck und Ecken wachsen mit der kürzeren Kante, solange sie nicht selbst eingestellt sind. */
 function scaleDetails() {
   const short = Math.min(...plateSize());
+  if (!touched.has('corner')) state.corner = Math.round(short * 0.09);
   if (!touched.has('digitHeight')) state.digitHeight = Math.min(30, Math.max(3.5, Math.round(short * 0.1125) / 2));
   if (!touched.has('gnomonWidth')) state.gnomonWidth = Math.min(8, Math.max(1.6, Math.round(short * 0.095) / 5));
 }
@@ -301,6 +303,8 @@ function showSliders() {
   const row = (key) => $(`#r-${key}`).closest('label');
   row('size').hidden = rect;
   row('width').hidden = row('height').hidden = !rect;
+  row('corner').hidden = state.shape === 'rund';
+  $('#r-corner').max = Math.floor(Math.min(...plateSize()) / 2); // mehr als ein Halbkreis geht nicht
   row('size').querySelector('span').textContent = state.shape === 'rund' ? 'Durchmesser' : 'Seitenlänge';
   row('height').querySelector('span').textContent = state.mount === 'boden' ? 'Tiefe' : 'Höhe';
   for (const [key] of SLIDERS) {
@@ -377,7 +381,7 @@ async function build() {
     dirty = false;
     dial = createDial({
       mount: state.mount, lat: state.lat, lon: state.lon, azimuth: azimuth(), utcOffset: utcOffset(),
-      shape: state.shape === 'rund' ? 'rund' : 'eckig', width: plateSize()[0], height: plateSize()[1], digitHeight: state.digitHeight, gnomonWidth: state.gnomonWidth, gnomonHeight: state.gnomonHeight,
+      shape: state.shape === 'rund' ? 'rund' : 'eckig', width: plateSize()[0], height: plateSize()[1], corner: state.corner, digitHeight: state.digitHeight, gnomonWidth: state.gnomonWidth, gnomonHeight: state.gnomonHeight,
       roman: state.roman, halfHours: state.halfHours, holes: state.holes,
     }, (t) => font.shape(t));
     limitGnomon(dial.gnomon);
