@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>Sonnenuhr drucken</title>
+<meta name="description" content="Sonnenuhr für deinen Standort berechnen und als STL oder OBJ für den 3D-Drucker herunterladen.">
+<meta name="theme-color" content="#dce6f0">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body data-step="montage">
+
+<header class="kopf">
+  <h1>Sonnenuhr drucken</h1>
+  <nav class="faecher" aria-label="Schritte">
+    <svg aria-hidden="true"><g id="strahlen"></g><polygon id="schatten"></polygon><circle id="fusspunkt" r="5"></circle></svg>
+    <ol id="schritte"></ol>
+  </nav>
+</header>
+
+<main>
+  <div class="buehne" id="buehne">
+    <div id="karte" role="application" aria-label="Karte"></div>
+    <div id="modell">
+      <div class="modell-fenster" id="modell-fenster"></div>
+      <div class="sonnenlauf">
+        <p id="uhrzeit-text"></p>
+        <select id="tag" aria-label="Tag in der Vorschau"></select>
+        <input type="range" id="uhrzeit" min="0" max="24" step="0.0833333" aria-label="Uhrzeit in der Vorschau">
+      </div>
+      <p class="baut" id="baut" hidden>Modell wird gebaut …</p>
+    </div>
+  </div>
+
+  <div class="bedienung">
+    <section data-for="montage" aria-labelledby="t-montage">
+      <h2 id="t-montage">Wo kommt die Sonnenuhr hin?</h2>
+      <div class="orte">
+        <button type="button" data-mount="boden"><img src="assets/boden.jpg" alt="" width="640" height="480"><strong>Auf den Boden</strong><span>Liegt waagerecht auf Tisch, Mauer oder Sockel</span></button>
+        <button type="button" data-mount="wand"><img src="assets/wand.jpg" alt="" width="640" height="480"><strong>An die Wand</strong><span>Hängt senkrecht, die Wand darf schräg zur Sonne stehen</span></button>
+      </div>
+    </section>
+
+    <section data-for="standort" aria-labelledby="t-standort">
+      <h2 id="t-standort">Wo steht sie?</h2>
+      <form id="suche" role="search">
+        <label for="ort">Adresse oder Ort</label>
+        <div class="zeile"><input id="ort" type="search" autocomplete="off" enterkeyhint="search" required><button type="submit">Suchen</button></div>
+      </form>
+      <ul id="treffer" class="treffer"></ul>
+      <button type="button" id="gps" class="zweit">Meinen Standort per GPS verwenden</button>
+      <p class="hinweis">Oder tippe auf die Karte. Der Punkt lässt sich verschieben.</p>
+      <p id="ort-meldung" class="meldung" role="status"></p>
+    </section>
+
+    <section data-for="wand" aria-labelledby="t-wand">
+      <h2 id="t-wand">Zeichne die Wand ein</h2>
+      <p>Ziehe die beiden Punkte an die Enden der Hauswand. Der gelbe Pfeil zeigt nach draußen, dorthin, wo die Uhr hängt.</p>
+      <p class="befund">Die Wand schaut nach <strong id="richtung"></strong></p>
+      <button type="button" id="seite" class="zweit">Andere Seite der Wand</button>
+      <p class="hinweis">Je weiter die Punkte auseinander liegen, desto genauer wird die Uhr. Ein Grad Abweichung verschiebt die Anzeige um etwa 3 bis 4 Minuten.</p>
+      <p class="meldung" data-warnungen></p>
+    </section>
+
+    <section data-for="gestalten" aria-labelledby="t-gestalten">
+      <h2 id="t-gestalten">Gestalte die Uhr</h2>
+      <p class="meldung" data-warnungen role="status"></p>
+
+      <fieldset class="wahl" id="zeit"><legend>Zeit auf dem Zifferblatt</legend>
+        <label><input type="radio" name="zeit" value="winter"><span>Winterzeit <small id="off-winter"></small></span></label>
+        <label><input type="radio" name="zeit" value="sommer"><span>Sommerzeit <small id="off-sommer"></small></span></label>
+      </fieldset>
+      <p class="hinweis" id="zeit-hinweis"></p>
+
+      <fieldset class="wahl"><legend>Farben</legend>
+        <label><input type="radio" name="farbe" value="zwei" checked><span>Schwarz auf Weiß <small>Schrift und Dreieck schwarz</small></span></label>
+        <label><input type="radio" name="farbe" value="eine"><span>Einfarbig <small>alles ein Teil</small></span></label>
+      </fieldset>
+
+      <fieldset class="wahl"><legend>Form</legend>
+        <label><input type="radio" name="form" value="rund" checked><span>Rund</span></label>
+        <label><input type="radio" name="form" value="eckig"><span>Quadratisch</span></label>
+      </fieldset>
+
+      <fieldset class="regler" id="masse"><legend>Größe</legend></fieldset>
+
+      <fieldset class="wahl"><legend>Ziffern</legend>
+        <label><input type="radio" name="ziffern" value="arabisch" checked><span>1 2 3</span></label>
+        <label><input type="radio" name="ziffern" value="roemisch"><span>I II III</span></label>
+      </fieldset>
+
+      <fieldset><legend>Schriftart</legend>
+        <div class="schriften" id="schriften"></div>
+        <label class="datei zweit">Eigene Schrift laden<input type="file" id="schriftdatei" accept=".ttf,.otf,.woff"></label>
+        <p class="meldung" id="schrift-meldung" role="status"></p>
+      </fieldset>
+
+      <fieldset class="schalter"><legend>Details</legend>
+        <label><input type="checkbox" id="halbe" checked> Striche für halbe Stunden</label>
+        <label><input type="checkbox" id="loecher"> Zwei Schraublöcher für 4-mm-Schrauben</label>
+      </fieldset>
+    </section>
+
+    <section data-for="drucken" aria-labelledby="t-drucken">
+      <h2 id="t-drucken">Datei herunterladen</h2>
+      <p class="meldung" data-warnungen></p>
+      <p id="zusammenfassung"></p>
+      <fieldset class="wahl"><legend>Format</legend>
+        <label><input type="radio" name="format" value="stl" checked><span>STL</span></label>
+        <label><input type="radio" name="format" value="obj"><span>OBJ</span></label>
+      </fieldset>
+      <p id="inhalt" class="hinweis"></p>
+      <button type="button" id="laden" class="haupt">STL herunterladen</button>
+      <h3>So druckst du sie</h3>
+      <ul id="druck-tipps"></ul>
+      <h3>So stellst du sie auf</h3>
+      <ul id="montage-tipps"></ul>
+      <h3>So genau geht sie</h3>
+      <p>Die Sonne geht im Lauf des Jahres bis zu 16 Minuten vor oder nach. Die Stundenlinien zeigen den Jahresdurchschnitt. Stelle in der Vorschau einen Tag ein, um die Abweichung zu sehen.</p>
+    </section>
+
+    <div class="weiter">
+      <button type="button" id="zurueck" class="zweit">Zurück</button>
+      <button type="button" id="vor" class="haupt">Weiter</button>
+    </div>
+  </div>
+</main>
+
+<noscript>Die Sonnenuhr wird in deinem Browser berechnet. Bitte schalte JavaScript ein.</noscript>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

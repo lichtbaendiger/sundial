@@ -1,0 +1,98 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { sunVector, solarPosition, hourAngle, timeZoneAt, compassName } from '../js/sun.js';
+import { createDial, hourLabel } from '../js/dial.js';
+import { fontFromBuffer } from '../js/font.js';
+import { buildModel } from '../js/model.js';
+import { makeDownload, toSTL } from '../js/export.js';
+
+const font = fontFromBuffer(new Uint8Array(readFileSync(new URL('../fonts/cinzel.woff', import.meta.url))).buffer);
+const BASE = {
+  mount: 'wand', lat: 47.27, lon: 11.39, wallAzimuth: 180, utcOffset: 1, shape: 'rund',
+  size: 160, digitHeight: 9, gnomonWidth: 3, roman: false, halfHours: true, holes: false,
+};
+const CASES = {
+  Boden: { mount: 'boden' },
+  'Boden, Südhalbkugel': { mount: 'boden', lat: -33.87, lon: 151.2, utcOffset: 10 },
+  'Boden, Äquatornähe': { mount: 'boden', lat: 1, lon: 33, utcOffset: 3 },
+  Südwand: {},
+  Südwestwand: { wallAzimuth: 235, shape: 'eckig' },
+  Ostwand: { wallAzimuth: 90, shape: 'eckig' },
+  Westwand: { wallAzimuth: 262 },
+  Nordwand: { wallAzimuth: 355 },
+};
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const dialFor = (c) => { const p = { ...BASE, ...c }; return [p, createDial(p, (t) => font.shape(t))]; };
+
+for (const [name, c] of Object.entries(CASES)) {
+  test(`${name}: Schatten der Dreieckskante liegt ganzjährig auf der Stundenlinie`, () => {
+    const [p, d] = dialFor(c);
+    const g = d.gnomon, prof = g.profile;
+    const [e0, e1] = g.flat ? [prof[3], prof[2]] : [prof[0], prof[2]];
+    let checked = 0;
+    for (const l of d.lines) for (let dec = -23; dec <= 23; dec += 4.6) {
+      const s = sunVector(hourAngle(l.clock, p.utcOffset, p.lon), dec, p.lat);
+      const sun = [dot(s, d.basis.x), dot(s, d.basis.y), dot(s, d.basis.n)];
+      if (s[2] < 0.05 || sun[2] < 0.1) continue;
+      const len = Math.hypot(l.b[0] - l.a[0], l.b[1] - l.a[1]);
+      const dir = [(l.b[0] - l.a[0]) / len, (l.b[1] - l.a[1]) / len];
+      // Eine der beiden oberen Kanten des Dreiecks muss genau auf die Linie fallen.
+      const miss = [-1, 1].map((side) => Math.max(...[e0, e1].map(([along, z]) => {
+        const x = g.foot[0] + g.b[0] * along + g.c[0] * side * g.width / 2 - sun[0] * z / sun[2] - l.a[0];
+        const y = g.foot[1] + g.b[1] * along + g.c[1] * side * g.width / 2 - sun[1] * z / sun[2] - l.a[1];
+        return Math.abs(x * dir[1] - y * dir[0]);
+      })));
+      assert.ok(Math.min(...miss) < 1e-6, `${l.clock} Uhr, Deklination ${dec}: ${Math.min(...miss)} mm daneben`);
+      checked++;
+    }
+    assert.ok(checked > 10);
+  });
+
+  test(`${name}: Körper sind geschlossen`, async () => {
+    const [, d] = dialFor(c);
+    const m = await buildModel(d, font, { plate: 5, relief: 1.2 });
+    for (const part of ['body', 'dark', 'whole']) {
+      const t = m[part].indices, edges = new Map();
+      for (let i = 0; i < t.length; i += 3) for (let k = 0; k < 3; k++) {
+        const a = t[i + k], b = t[i + (k + 1) % 3], key = a < b ? `${a}_${b}` : `${b}_${a}`;
+        edges.set(key, (edges.get(key) ?? 0) + (a < b ? 1 : -1));
+      }
+      assert.ok([...edges.values()].every((v) => v === 0), part);
+      assert.ok(m[part].volume > 0);
+    }
+  });
+}
+
+test('Zeitgleichung und Deklination', () => {
+  const nov = solarPosition(new Date('2026-11-03T12:00:00Z'));
+  assert.ok(Math.abs(nov.eot - 16.4) < 0.2);
+  assert.ok(Math.abs(solarPosition(new Date('2026-06-21T12:00:00Z')).dec - 23.43) < 0.02);
+});
+
+test('Zeitzonen', () => {
+  const now = new Date('2026-12-16T12:00:00Z');
+  const pick = ({ winter, summer, hasDst }) => ({ winter, summer, hasDst });
+  assert.deepEqual(pick(timeZoneAt(47.27, 11.39, now)), { winter: 1, summer: 2, hasDst: true });
+  assert.deepEqual(pick(timeZoneAt(-33.87, 151.2, now)), { winter: 10, summer: 11, hasDst: true });
+  assert.deepEqual(pick(timeZoneAt(28.61, 77.2, now)), { winter: 5.5, summer: 5.5, hasDst: false });
+});
+
+test('Beschriftung', () => {
+  assert.equal(hourLabel(18, true), 'XVIII');
+  assert.equal(hourLabel(24, false), '0');
+  assert.equal(compassName(359), 'Norden');
+});
+
+test('Sommerzeit verschiebt die Ziffern um eine Stunde', () => {
+  const w = dialFor({})[1], s = dialFor({ utcOffset: 2 })[1];
+  const at = (d, h) => d.lines.find((l) => l.clock === h).a;
+  assert.ok(Math.hypot(at(w, 11)[0] - at(s, 12)[0], at(w, 11)[1] - at(s, 12)[1]) < 1e-9);
+});
+
+test('Dateien', async () => {
+  const m = await buildModel(dialFor({})[1], font, { plate: 5, relief: 1.2 });
+  assert.equal(toSTL(m.whole).length, 84 + 50 * m.whole.indices.length / 3);
+  assert.equal(makeDownload(m, { format: 'obj', twoColor: true, name: 'x' }).name, 'x.zip');
+  assert.equal(makeDownload(m, { format: 'stl', twoColor: false, name: 'x' }).name, 'x.stl');
+});
