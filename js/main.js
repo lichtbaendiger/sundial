@@ -15,6 +15,7 @@ const state = {
   time: null, colors: 'zwei', shape: 'rund', roman: false, font: 'cinzel', customFont: null,
   halfHours: true, holes: false, format: 'stl',
   size: 160, width: 200, height: 140, digitHeight: 9, plate: 5, relief: 1.2, gnomonWidth: 3,
+  gnomonHeight: null, // null: so hoch, wie es auf die Platte passt
 };
 const touched = new Set();
 
@@ -273,6 +274,7 @@ const SLIDERS = [
   ['digitHeight', 'Höhe der Ziffern', 3, 30, 0.5],
   ['plate', 'Dicke der Platte', 2, 12, 0.2],
   ['relief', 'Höhe der erhabenen Schrift', 0.4, 3, 0.2],
+  ['gnomonHeight', 'Höhe des Schattendreiecks', 5, 100, 1],
   ['gnomonWidth', 'Dicke des Schattendreiecks', 1.2, 8, 0.2],
 ];
 for (const [key, label, min, max, step] of SLIDERS) {
@@ -281,6 +283,7 @@ for (const [key, label, min, max, step] of SLIDERS) {
   $('#masse').append(row);
   row.querySelector('input').oninput = (e) => {
     state[key] = +e.target.value;
+    if (key === 'gnomonHeight' && e.target.value === e.target.max) state.gnomonHeight = null;
     touched.add(key);
     if (key === 'size' || key === 'width' || key === 'height') scaleDetails();
     showSliders();
@@ -302,12 +305,20 @@ function showSliders() {
   row('height').querySelector('span').textContent = state.mount === 'boden' ? 'Tiefe' : 'Höhe';
   for (const [key] of SLIDERS) {
     const i = $(`#r-${key}`);
-    i.value = state[key];
-    i.style.setProperty('--wert', `${(state[key] - i.min) / (i.max - i.min) * 100}%`);
-    i.previousElementSibling.textContent = `${komma(state[key])} mm`;
+    i.value = state[key] ?? i.max; // der Browser hält den Wert in den Grenzen des Reglers
+    i.style.setProperty('--wert', `${(i.value - i.min) / (i.max - i.min) * 100}%`);
+    i.previousElementSibling.textContent = `${komma(+i.value)} mm`;
   }
 }
 showSliders();
+
+/** Wie hoch das Dreieck sein darf, hängt von Platte, Standort und Richtung ab. */
+function limitGnomon({ minHeight, maxHeight }) {
+  const i = $('#r-gnomonHeight');
+  i.min = Math.ceil(minHeight);
+  i.max = Math.max(+i.min, Math.round(maxHeight));
+  showSliders();
+}
 
 const css = document.createElement('style');
 css.textContent = FONTS.map((f) => `@font-face{font-family:"z-${f.id}";src:url("fonts/${f.id}.woff") format("woff");font-display:swap}`).join('');
@@ -366,9 +377,10 @@ async function build() {
     dirty = false;
     dial = createDial({
       mount: state.mount, lat: state.lat, lon: state.lon, azimuth: azimuth(), utcOffset: utcOffset(),
-      shape: state.shape === 'rund' ? 'rund' : 'eckig', width: plateSize()[0], height: plateSize()[1], digitHeight: state.digitHeight, gnomonWidth: state.gnomonWidth,
+      shape: state.shape === 'rund' ? 'rund' : 'eckig', width: plateSize()[0], height: plateSize()[1], digitHeight: state.digitHeight, gnomonWidth: state.gnomonWidth, gnomonHeight: state.gnomonHeight,
       roman: state.roman, halfHours: state.halfHours, holes: state.holes,
     }, (t) => font.shape(t));
+    limitGnomon(dial.gnomon);
     $$('[data-warnungen]').forEach((p) => { p.textContent = (state.step === 'wand' ? dial.warnings.filter((w) => w.includes('Wand')) : dial.warnings).join(' '); });
     if (state.step === 'gestalten' || state.step === 'drucken') {
       model = await buildModel(dial, font, { plate: state.plate, relief: state.relief });

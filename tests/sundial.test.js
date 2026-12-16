@@ -23,6 +23,9 @@ const CASES = {
   'Boden, tiefes Rechteck, gedreht': { mount: 'boden', azimuth: 140, shape: 'eckig', width: 110, height: 260 },
   'Südostwand, breites Rechteck': { azimuth: 130, shape: 'eckig', width: 300, height: 120 },
   'Ostwand, hohes Rechteck': { azimuth: 92, shape: 'eckig', width: 100, height: 220 },
+  'Boden, niedriges Dreieck': { mount: 'boden', azimuth: null, gnomonHeight: 25 },
+  'Ostwand, niedriges Trapez': { azimuth: 90, shape: 'eckig', gnomonHeight: 20 },
+  'Westwand, niedriges Trapez': { azimuth: 258, gnomonHeight: 30 },
   Südwand: {},
   Südwestwand: { azimuth: 235, shape: 'eckig' },
   Ostwand: { azimuth: 90, shape: 'eckig' },
@@ -126,6 +129,24 @@ test('Bodenuhr: um 180° gedrehte Ziffern ändern die Stundenlinien nicht', () =
       assert.ok(Math.hypot(l.a[0] + o.a[0], l.a[1] + o.a[1]) < 1e-6 && Math.hypot(l.b[0] + o.b[0], l.b[1] + o.b[1]) < 1e-6, `${l.clock} Uhr`);
     });
   }
+});
+
+test('Höhe des Schattendreiecks', async () => {
+  for (const c of [{ mount: 'boden', azimuth: null }, { azimuth: 180 }, { azimuth: 130 }, { azimuth: 90 }, { azimuth: 254 }, { mount: 'boden', azimuth: null, lat: 5 }, { mount: 'boden', azimuth: null, lat: 80 }]) {
+    const full = dialFor(c)[1].gnomon, tag = JSON.stringify(c);
+    assert.ok(full.minHeight >= 5 && full.minHeight < full.maxHeight, tag);
+    assert.ok(Math.abs(full.height - full.maxHeight) < 1e-9, tag);
+    for (const h of [full.minHeight, (full.minHeight + full.maxHeight) / 2, full.maxHeight - 1]) {
+      const g = dialFor({ ...c, gnomonHeight: h })[1].gnomon;
+      assert.ok(Math.abs(Math.max(...g.profile.map((q) => q[1])) - h) < 0.3, `${tag} ${h}: ${g.height}`);
+      assert.ok(g.profile.every((q) => q[1] >= 0), tag);
+    }
+    assert.equal(dialFor({ ...c, gnomonHeight: 999 })[1].gnomon.height, full.height);
+  }
+  const [a, b] = [null, 30].map((gnomonHeight) => dialFor({ mount: 'boden', azimuth: null, gnomonHeight })[1]);
+  assert.deepEqual(a.lines, b.lines); // die Stundenlinien hängen beim Dreieck nicht von der Höhe ab
+  const m = await buildModel(b, font, { plate: 5, relief: 1.2 });
+  assert.ok(Math.abs(m.height - 35) < 1e-6);
 });
 
 test('Sommerzeit verschiebt die Ziffern um eine Stunde', () => {

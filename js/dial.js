@@ -49,10 +49,38 @@ const FLACH = 18 * RAD; // darunter wird aus dem Dreieck ein angehobenes Trapez
 
 /**
  * @param {object} p mount, lat, lon, azimuth (siehe dialBasis), utcOffset, shape ('rund'|'eckig'),
- *   width, height (bei runden Uhren beide gleich), digitHeight, gnomonWidth, roman, halfHours, holes
+ *   width, height (bei runden Uhren beide gleich), digitHeight, gnomonWidth, roman, halfHours, holes,
+ *   gnomonHeight (höchster Punkt über der Platte, ohne Angabe so hoch wie möglich)
  * @param {(text:string)=>{w:number,h:number}} measure Textmaße bei Ziffernhöhe 1
  */
 export function createDial(p, measure) {
+  const full = design(p, measure);
+  const { flat, height: maxHeight, profile } = full.gnomon;
+  // Beim Trapez steigt die Kante über ihre Länge an, darunter muss noch Wandstärke bleiben.
+  const rise = flat ? profile[2][1] - full.gnomon.edgeHeight : 0;
+  const minHeight = Math.min(maxHeight, flat ? Math.max(5, rise + 0.05 * Math.min(p.width, p.height)) : Math.max(5, 0.12 * maxHeight));
+  const limits = { minHeight, maxHeight };
+  if (p.gnomonHeight == null || p.gnomonHeight >= maxHeight) return { ...full, gnomon: { ...full.gnomon, ...limits } };
+
+  const height = Math.max(minHeight, p.gnomonHeight);
+  if (!flat) {
+    // Der Winkel ist durch die Erdachse festgelegt, also schrumpfen Höhe und Länge gemeinsam.
+    const k = height / maxHeight;
+    return { ...full, gnomon: { ...full.gnomon, ...limits, height, profile: profile.map(([s, z]) => [s * k, z * k]) } };
+  }
+  // Beim Trapez bestimmt die Höhe auch den Abstand der Stundenlinien. Die Länge hängt
+  // ein wenig von der Lage der Ziffern ab, deshalb nähert sich die Schleife dem Wert an.
+  let dial = full;
+  for (let i = 0; i < 6; i++) {
+    const g = dial.gnomon;
+    dial = design(p, measure, height - (g.height - g.edgeHeight));
+    if (Math.abs(dial.gnomon.height - height) < 0.05) break;
+  }
+  return { ...dial, gnomon: { ...dial.gnomon, ...limits } };
+}
+
+/** edge: Höhe der Trapezkante über der Plattenmitte, falls vorgegeben */
+function design(p, measure, edge) {
   const RX = p.width / 2, RY = p.height / 2, R = Math.min(RX, RY);
   const basis = dialBasis(p.mount, p.lat, p.azimuth);
   const local = (v) => [dot(v, basis.x), dot(v, basis.y), dot(v, basis.n)];
@@ -128,6 +156,7 @@ export function createDial(p, measure) {
       edgeHeight = Math.min(tallest, 1.3 * Rc / Math.max(0.1, span[1] - span[0]));
       // Nachbarstunden sollen auch dicht am Dreieck eine Ziffer breit auseinander liegen.
     } while (edgeHeight * Math.tan(15 * RAD) < pitch && limit > 48 && edgeHeight < 0.999 * tallest);
+    if (edge) edgeHeight = edge;
     const q = -edgeHeight * (span[0] + span[1]) / 2;
     foot = [c[0] * q, c[1] * q];
     for (const h of hours) h.off = edgeHeight * off(h);
@@ -185,7 +214,7 @@ export function createDial(p, measure) {
   while (plan.overlaps && fs > minFs) { fs = Math.max(minFs, fs * 0.95); plan = layout(fs, false); }
   if (plan.overlaps) {
     plan = layout(fs, true);
-    warnings.push(`Einige Stunden liegen so eng beieinander, dass nicht jede eine Ziffer bekommt. Eine größere Uhr oder kleinere Ziffern helfen${p.roman ? ', ebenso arabische Ziffern' : ''}.`);
+    warnings.push(`Einige Stunden liegen so eng beieinander, dass nicht jede eine Ziffer bekommt. Eine größere Uhr oder kleinere Ziffern helfen${p.roman ? ', ebenso arabische Ziffern' : ''}${edge ? ', ebenso ein höheres Schattendreieck' : ''}.`);
   }
   if (fs < p.digitHeight - 0.05) {
     warnings.push(`Die Ziffern sind auf ${fs.toFixed(1).replace('.', ',')} mm verkleinert, damit sie sich nicht berühren.`);
@@ -204,7 +233,7 @@ export function createDial(p, measure) {
     const run = Math.min(Math.max(0.3 * R, free(b)), (p.mount === 'boden' ? 1.0 : 0.9) * Math.min(Rb, 1.3 * R) / tan);
     profile = [[0, 0], [Math.max(run, 0.2 * R), 0], [run, run * tan]];
   }
-  const gnomon = { foot, b, c, width: gw, profile, flat };
+  const gnomon = { foot, b, c, width: gw, profile, flat, edgeHeight, height: Math.max(...profile.map((q) => q[1])) };
 
   // Halbstundenstriche, die eine Ziffer berühren würden, entfallen.
   const segRect = (s, l, m) => {
