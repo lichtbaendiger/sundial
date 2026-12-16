@@ -116,6 +116,18 @@ test('Ziffern und Löcher bleiben auf der Platte und frei voneinander', () => {
   }
 });
 
+test('Bodenuhr: um 180° gedrehte Ziffern ändern die Stundenlinien nicht', () => {
+  for (const [azimuth, turned] of [[180, 0], [152, 332]]) {
+    const [a, b] = [azimuth, turned].map((az) => dialFor({ mount: 'boden', azimuth: az, shape: 'eckig', width: 200, height: 140 })[1]);
+    assert.equal(a.lines.length, b.lines.length);
+    a.lines.forEach((l, i) => {
+      const o = b.lines[i];
+      assert.equal(l.clock, o.clock);
+      assert.ok(Math.hypot(l.a[0] + o.a[0], l.a[1] + o.a[1]) < 1e-6 && Math.hypot(l.b[0] + o.b[0], l.b[1] + o.b[1]) < 1e-6, `${l.clock} Uhr`);
+    });
+  }
+});
+
 test('Sommerzeit verschiebt die Ziffern um eine Stunde', () => {
   const w = dialFor({})[1], s = dialFor({ utcOffset: 2 })[1];
   const at = (d, h) => d.lines.find((l) => l.clock === h).a;

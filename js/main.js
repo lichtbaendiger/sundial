@@ -11,7 +11,7 @@ const $$ = (s) => [...document.querySelectorAll(s)];
 const komma = (x, n = 1) => x.toFixed(n).replace('.', ',').replace(/,0+$/, '');
 
 const state = {
-  step: 'montage', mount: null, lat: null, lon: null, place: '', align: 'nord', wallAzimuth: 180, wallSeen: false, tz: null,
+  step: 'montage', mount: null, lat: null, lon: null, place: '', align: 'nord', northSide: 1, wallAzimuth: 180, wallSeen: false, tz: null,
   time: null, colors: 'zwei', shape: 'rund', roman: false, font: 'cinzel', customFont: null,
   halfHours: true, holes: false, format: 'stl',
   size: 160, width: 200, height: 140, digitHeight: 9, plate: 5, relief: 1.2, gnomonWidth: 3,
@@ -25,7 +25,9 @@ const steps = () => ['montage', 'standort', 'wand', 'gestalten', 'drucken'];
 const titleOf = (s) => (s === 'wand' && state.mount === 'boden' ? 'Richtung' : TITLES[s]);
 // Die Bodenuhr liegt entweder nach Norden oder an einer eingezeichneten Linie.
 const toNorth = () => state.mount === 'boden' && state.align === 'nord';
-const azimuth = () => (toNorth() ? null : state.wallAzimuth);
+// Seite, von der aus die Ziffern aufrecht stehen: bei Nordausrichtung normal die Mittagsseite.
+const readerNorth = () => ((state.lat >= 0) === (state.northSide === 1) ? 180 : 0);
+const azimuth = () => (toNorth() ? readerNorth() : state.wallAzimuth);
 const reachable = (s) => {
   if (s === 'montage') return true;
   if (!state.mount) return false;
@@ -90,7 +92,7 @@ function go(step) {
     });
     if (step === 'wand') showDirection(); else map.setMode(step);
   }
-  if (onModel) { showSliders(); queueBuild(); }
+  if (onModel) { showSliders(); showReader(); queueBuild(); }
   drawFan(true);
   updateNav();
   scrollTo({ top: 0 });
@@ -185,7 +187,7 @@ function showWall() { $('#richtung').textContent = direction(state.wallAzimuth);
 
 function showDirection() {
   const floor = state.mount === 'boden', north = toNorth();
-  const [pole, reader] = state.lat >= 0 ? ['Norden', 'Süden'] : ['Süden', 'Norden'];
+  const pole = state.lat >= 0 ? 'Norden' : 'Süden', reader = compassName(readerNorth());
   $('#t-wand').textContent = floor ? 'Wie soll die Uhr liegen?' : 'Zeichne die Wand ein';
   $('#ausrichtung').hidden = !floor;
   $('#nord-text').innerHTML = `Nach ${pole} <small>wie ein Kompass</small>`;
@@ -217,6 +219,25 @@ $$('[name=ausrichtung]').forEach((r) => {
 $('#seite').onclick = () => map.flip();
 
 /* ---------- Gestaltung ---------- */
+
+/** Bodenuhr: von welcher der beiden gegenüberliegenden Seiten liest man die Ziffern? */
+function showReader() {
+  const floor = state.mount === 'boden', north = toNorth();
+  $('#leseseite').hidden = !floor;
+  if (!floor) return;
+  const side = north ? state.northSide : map.side;
+  for (const r of $$('[name=leseseite]')) {
+    r.checked = +r.value === side;
+    r.nextElementSibling.textContent = compassName(azimuth() + (r.checked ? 0 : 180));
+  }
+}
+$$('[name=leseseite]').forEach((r) => {
+  r.onchange = () => {
+    if (toNorth()) state.northSide = +r.value; else map.flip();
+    showReader();
+    queueBuild();
+  };
+});
 
 const utcOffset = () => (state.time === 'sommer' ? state.tz.summer : state.tz.winter);
 
@@ -425,7 +446,7 @@ const list = (sel, items) => $(sel).replaceChildren(...items.map((t) => Object.a
 function showPrint() {
   const two = state.colors === 'zwei', stl = state.format === 'stl';
   const where = state.mount === 'wand' ? `Wanduhr für eine Wand nach ${direction(state.wallAzimuth)}`
-    : toNorth() ? 'Bodenuhr in Nord-Süd-Richtung' : `Bodenuhr, Unterkante nach ${direction(state.wallAzimuth)}`;
+    : toNorth() ? `Bodenuhr in Nord-Süd-Richtung, lesbar von ${compassName(readerNorth())}` : `Bodenuhr, Unterkante nach ${direction(state.wallAzimuth)}`;
   $('#zusammenfassung').textContent = `${where}${state.place ? `, ${state.place}` : ''}, ${state.time === 'sommer' ? 'Sommerzeit' : 'Winterzeit'}. Druckmaß ${plateSize().map((x) => komma(x)).join(' × ')} × ${komma(model.height)} mm.`;
   $('#laden').textContent = `${stl ? 'STL' : 'OBJ'} herunterladen`;
   $('#inhalt').textContent = !two ? 'Eine Datei, alles in einem Körper.'
