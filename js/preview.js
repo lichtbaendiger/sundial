@@ -82,21 +82,22 @@ export class Preview {
     this.dial.matrix.set(
       X[0], Y[0], Z[0], 0, X[1], Y[1], Z[1], 0, X[2], Y[2], Z[2], 0, 0, 0, 0, 1);
     this.dial.matrixWorldNeedsUpdate = true;
-    this.base.scale.set(dial.size * 30, dial.size * 30, 1);
+    const size = Math.max(dial.width, dial.height);
+    this.base.scale.set(size * 30, size * 30, 1);
     this.axes = { X: new T.Vector3(...X), Y: new T.Vector3(...Y), Z: new T.Vector3(...Z) };
-    this.size = dial.size;
+    this.size = size;
     this.dialData = dial;
     this.placeSigns();
     this.modelHeight = model.height;
 
-    const r = dial.size;
+    const r = size;
     const cam = this.sun.shadow.camera;
     Object.assign(cam, { left: -r, right: r, top: r, bottom: -r, near: 1, far: 8 * r });
     cam.updateProjectionMatrix();
     this.sun.shadow.normalBias = r * 0.002;
     this.sun.shadow.bias = -0.0004;
 
-    const view = JSON.stringify([dial.basis, dial.size]);
+    const view = JSON.stringify([dial.basis, dial.width, dial.height]);
     if (view !== this.view) { this.view = view; this.resetView(); }
     this.placeSun();
     this.render();
@@ -105,14 +106,14 @@ export class Preview {
   /** Himmelsrichtungen rund um die Uhr. An der Wand stehen sie links und rechts. */
   placeSigns() {
     for (const s of this.signs) { this.dial.remove(s); s.geometry.dispose(); s.material.map.dispose(); s.material.dispose(); }
-    const { basis, size, shape } = this.dialData;
+    const { basis, width, height, shape } = this.dialData, { size } = this;
     const h = size * 0.15, gap = size * 0.1;
     const azimuths = basis.n[2] > 0.5 ? [0, 90, 180, 270]
       : [-1, 1].map((k) => Math.atan2(k * basis.x[0], k * basis.x[1]) / RAD);
     this.signs = azimuths.map((az) => {
       const e = Math.sin(az * RAD), n = Math.cos(az * RAD);
       const dx = basis.x[0] * e + basis.x[1] * n, dy = basis.y[0] * e + basis.y[1] * n;
-      const edge = size / 2 / (shape === 'rund' ? 1 : Math.max(Math.abs(dx), Math.abs(dy)));
+      const edge = shape === 'rund' ? size / 2 : Math.min(width / 2 / Math.max(1e-9, Math.abs(dx)), height / 2 / Math.max(1e-9, Math.abs(dy)));
       const text = compassShort(az), s = sign(text, h);
       const r = edge + gap + (text.length - 1) * h * 0.25;
       s.position.x = dx * r; s.position.y = dy * r;

@@ -14,7 +14,7 @@ const state = {
   step: 'montage', mount: null, lat: null, lon: null, place: '', align: 'nord', wallAzimuth: 180, wallSeen: false, tz: null,
   time: null, colors: 'zwei', shape: 'rund', roman: false, font: 'cinzel', customFont: null,
   halfHours: true, holes: false, format: 'stl',
-  size: 160, digitHeight: 9, plate: 5, relief: 1.2, gnomonWidth: 3,
+  size: 160, width: 200, height: 140, digitHeight: 9, plate: 5, relief: 1.2, gnomonWidth: 3,
 };
 const touched = new Set();
 
@@ -90,7 +90,7 @@ function go(step) {
     });
     if (step === 'wand') showDirection(); else map.setMode(step);
   }
-  if (onModel) queueBuild();
+  if (onModel) { showSliders(); queueBuild(); }
   drawFan(true);
   updateNav();
   scrollTo({ top: 0 });
@@ -206,7 +206,7 @@ $$('[name=ausrichtung]').forEach((r) => {
     if (state.align === 'linie') {
       state.wallSeen = true;
       // Eine runde Uhr hat keine Kante, die sich anlegen lässt.
-      if (!touched.has('shape')) { state.shape = 'eckig'; $('[name=form][value=eckig]').checked = true; nameSize(); }
+      if (!touched.has('shape')) { state.shape = 'quadrat'; $('[name=form][value=quadrat]').checked = true; showSliders(); }
     }
     showDirection();
     queueBuild();
@@ -232,8 +232,14 @@ function showTime() {
 const radios = (name, fn) => $$(`[name=${name}]`).forEach((r) => { r.onchange = () => { fn(r.value); queueBuild(); }; });
 radios('zeit', (v) => { state.time = v; touched.add('time'); if (!touched.has('day')) daySelect.value = defaultDay(); freshTime = true; });
 radios('farbe', (v) => { state.colors = v; });
-const nameSize = () => $('#r-size').closest('label').querySelector('span').replaceChildren(state.shape === 'rund' ? 'Durchmesser' : 'Seitenlänge');
-radios('form', (v) => { state.shape = v; touched.add('shape'); nameSize(); });
+/** Außenmaße der Platte: nur das Rechteck hat zwei verschiedene Kanten. */
+const plateSize = () => (state.shape === 'rechteck' ? [state.width, state.height] : [state.size, state.size]);
+radios('form', (v) => {
+  state.shape = v;
+  touched.add('shape');
+  scaleDetails();
+  showSliders();
+});
 radios('ziffern', (v) => { state.roman = v === 'roemisch'; });
 radios('format', (v) => { state.format = v; });
 $('#halbe').onchange = (e) => { state.halfHours = e.target.checked; queueBuild(); };
@@ -241,6 +247,8 @@ $('#loecher').onchange = (e) => { state.holes = e.target.checked; touched.add('h
 
 const SLIDERS = [
   ['size', 'Durchmesser', 60, 400, 5],
+  ['width', 'Breite', 60, 400, 5],
+  ['height', 'Höhe', 60, 400, 5],
   ['digitHeight', 'Höhe der Ziffern', 3, 30, 0.5],
   ['plate', 'Dicke der Platte', 2, 12, 0.2],
   ['relief', 'Höhe der erhabenen Schrift', 0.4, 3, 0.2],
@@ -253,15 +261,24 @@ for (const [key, label, min, max, step] of SLIDERS) {
   row.querySelector('input').oninput = (e) => {
     state[key] = +e.target.value;
     touched.add(key);
-    if (key === 'size') { // Ziffern und Dreieck wachsen mit, solange sie nicht selbst eingestellt sind
-      if (!touched.has('digitHeight')) state.digitHeight = Math.min(30, Math.max(3.5, Math.round(state.size * 0.1125) / 2));
-      if (!touched.has('gnomonWidth')) state.gnomonWidth = Math.min(8, Math.max(1.6, Math.round(state.size * 0.1) / 5 || 1.6));
-    }
+    if (key === 'size' || key === 'width' || key === 'height') scaleDetails();
     showSliders();
     queueBuild();
   };
 }
+/** Ziffern und Dreieck wachsen mit der kürzeren Kante, solange sie nicht selbst eingestellt sind. */
+function scaleDetails() {
+  const short = Math.min(...plateSize());
+  if (!touched.has('digitHeight')) state.digitHeight = Math.min(30, Math.max(3.5, Math.round(short * 0.1125) / 2));
+  if (!touched.has('gnomonWidth')) state.gnomonWidth = Math.min(8, Math.max(1.6, Math.round(short * 0.095) / 5));
+}
 function showSliders() {
+  const rect = state.shape === 'rechteck';
+  const row = (key) => $(`#r-${key}`).closest('label');
+  row('size').hidden = rect;
+  row('width').hidden = row('height').hidden = !rect;
+  row('size').querySelector('span').textContent = state.shape === 'rund' ? 'Durchmesser' : 'Seitenlänge';
+  row('height').querySelector('span').textContent = state.mount === 'boden' ? 'Tiefe' : 'Höhe';
   for (const [key] of SLIDERS) {
     const i = $(`#r-${key}`);
     i.value = state[key];
@@ -328,7 +345,7 @@ async function build() {
     dirty = false;
     dial = createDial({
       mount: state.mount, lat: state.lat, lon: state.lon, azimuth: azimuth(), utcOffset: utcOffset(),
-      shape: state.shape, size: state.size, digitHeight: state.digitHeight, gnomonWidth: state.gnomonWidth,
+      shape: state.shape === 'rund' ? 'rund' : 'eckig', width: plateSize()[0], height: plateSize()[1], digitHeight: state.digitHeight, gnomonWidth: state.gnomonWidth,
       roman: state.roman, halfHours: state.halfHours, holes: state.holes,
     }, (t) => font.shape(t));
     $$('[data-warnungen]').forEach((p) => { p.textContent = (state.step === 'wand' ? dial.warnings.filter((w) => w.includes('Wand')) : dial.warnings).join(' '); });
@@ -409,7 +426,7 @@ function showPrint() {
   const two = state.colors === 'zwei', stl = state.format === 'stl';
   const where = state.mount === 'wand' ? `Wanduhr für eine Wand nach ${direction(state.wallAzimuth)}`
     : toNorth() ? 'Bodenuhr in Nord-Süd-Richtung' : `Bodenuhr, Unterkante nach ${direction(state.wallAzimuth)}`;
-  $('#zusammenfassung').textContent = `${where}${state.place ? `, ${state.place}` : ''}, ${state.time === 'sommer' ? 'Sommerzeit' : 'Winterzeit'}. Druckmaß ${komma(state.size)} × ${komma(state.size)} × ${komma(model.height)} mm.`;
+  $('#zusammenfassung').textContent = `${where}${state.place ? `, ${state.place}` : ''}, ${state.time === 'sommer' ? 'Sommerzeit' : 'Winterzeit'}. Druckmaß ${plateSize().map((x) => komma(x)).join(' × ')} × ${komma(model.height)} mm.`;
   $('#laden').textContent = `${stl ? 'STL' : 'OBJ'} herunterladen`;
   $('#inhalt').textContent = !two ? 'Eine Datei, alles in einem Körper.'
     : stl ? 'ZIP mit drei Dateien: weißer Körper, schwarze Teile und beides zusammen. STL speichert keine Farben, deshalb sind die Teile getrennt.'

@@ -23,14 +23,14 @@ export async function buildModel(dial, font, dims) {
   const trash = [];
   const keep = (o) => { trash.push(o); return o; };
   try {
-    const { R, size, lineWidth: lw, margin } = dial;
+    const { lineWidth: lw, margin } = dial;
     const T = dims.plate;
 
     const outline = (inset) => {
-      const r = R - inset;
-      if (dial.shape === 'rund') return keep(CrossSection.circle(r, 192));
+      const rx = dial.width / 2 - inset, ry = dial.height / 2 - inset;
+      if (dial.shape === 'rund') return keep(CrossSection.circle(rx, 192));
       const rc = Math.max(0.5, dial.corner - inset);
-      const core = keep(CrossSection.square([2 * (r - rc), 2 * (r - rc)], true));
+      const core = keep(CrossSection.square([2 * (rx - rc), 2 * (ry - rc)], true));
       return keep(core.offset(rc, 'Round', 2, 64));
     };
 

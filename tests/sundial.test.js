@@ -10,7 +10,7 @@ import { makeDownload, toSTL } from '../js/export.js';
 const font = fontFromBuffer(new Uint8Array(readFileSync(new URL('../fonts/cinzel.woff', import.meta.url))).buffer);
 const BASE = {
   mount: 'wand', lat: 47.27, lon: 11.39, azimuth: 180, utcOffset: 1, shape: 'rund',
-  size: 160, digitHeight: 9, gnomonWidth: 3, roman: false, halfHours: true, holes: false,
+  width: 160, height: 160, digitHeight: 9, gnomonWidth: 3, roman: false, halfHours: true, holes: false,
 };
 const CASES = {
   Boden: { mount: 'boden', azimuth: null },
@@ -19,6 +19,10 @@ const CASES = {
   'Boden, von Norden gelesen': { mount: 'boden', azimuth: 10, shape: 'eckig' },
   'Boden, Südhalbkugel': { mount: 'boden', azimuth: null, lat: -33.87, lon: 151.2, utcOffset: 10 },
   'Boden, Äquatornähe': { mount: 'boden', azimuth: null, lat: 1, lon: 33, utcOffset: 3 },
+  'Boden, breites Rechteck': { mount: 'boden', azimuth: null, shape: 'eckig', width: 240, height: 120 },
+  'Boden, tiefes Rechteck, gedreht': { mount: 'boden', azimuth: 140, shape: 'eckig', width: 110, height: 260 },
+  'Südostwand, breites Rechteck': { azimuth: 130, shape: 'eckig', width: 300, height: 120 },
+  'Ostwand, hohes Rechteck': { azimuth: 92, shape: 'eckig', width: 100, height: 220 },
   Südwand: {},
   Südwestwand: { azimuth: 235, shape: 'eckig' },
   Ostwand: { azimuth: 90, shape: 'eckig' },
@@ -92,6 +96,23 @@ test('Bodenuhr: Dreieck zeigt auch gedreht nach Norden', () => {
     const { basis, gnomon } = dialFor({ mount: 'boden', azimuth })[1];
     const [east, north] = [0, 1].map((i) => basis.x[i] * gnomon.b[0] + basis.y[i] * gnomon.b[1]);
     assert.ok(Math.abs(east) < 1e-9 && north > 0.999, `${azimuth}`);
+  }
+});
+
+test('Ziffern und Löcher bleiben auf der Platte und frei voneinander', () => {
+  for (const [width, height] of [[60, 400], [400, 60], [300, 150], [150, 300], [60, 60], [400, 400]]) {
+    for (const c of [{ mount: 'boden', azimuth: null }, { mount: 'boden', azimuth: 225 }, { azimuth: 180 }, { azimuth: 120 }, { azimuth: 90 }]) {
+      const d = dialFor({ ...c, shape: 'eckig', width, height, digitHeight: Math.min(width, height) * 0.056, holes: true })[1];
+      const tag = `${width}×${height} ${JSON.stringify(c)}`;
+      assert.ok(d.labels.length >= 4, tag);
+      for (const l of d.labels) {
+        assert.ok(Math.abs(l.x) + l.hw < width / 2 && Math.abs(l.y) + l.hh < height / 2, tag);
+        for (const o of d.labels) assert.ok(o === l || Math.abs(o.x - l.x) > o.hw + l.hw || Math.abs(o.y - l.y) > o.hh + l.hh, tag);
+      }
+      for (const [x, y] of d.holes) assert.ok(Math.abs(x) + d.holeHead < width / 2 && Math.abs(y) + d.holeHead < height / 2, tag);
+      const g = d.gnomon;
+      for (const [s] of g.profile) assert.ok(Math.abs(g.foot[0] + g.b[0] * s) < width / 2 && Math.abs(g.foot[1] + g.b[1] * s) < height / 2, `Dreieck ${tag}`);
+    }
   }
 });
 

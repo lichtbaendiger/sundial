@@ -49,11 +49,11 @@ const FLACH = 18 * RAD; // darunter wird aus dem Dreieck ein angehobenes Trapez
 
 /**
  * @param {object} p mount, lat, lon, azimuth (siehe dialBasis), utcOffset, shape ('rund'|'eckig'),
- *   size, digitHeight, gnomonWidth, roman, halfHours, holes
+ *   width, height (bei runden Uhren beide gleich), digitHeight, gnomonWidth, roman, halfHours, holes
  * @param {(text:string)=>{w:number,h:number}} measure Textmaße bei Ziffernhöhe 1
  */
 export function createDial(p, measure) {
-  const R = p.size / 2;
+  const RX = p.width / 2, RY = p.height / 2, R = Math.min(RX, RY);
   const basis = dialBasis(p.mount, p.lat, p.azimuth);
   const local = (v) => [dot(v, basis.x), dot(v, basis.y), dot(v, basis.n)];
 
@@ -66,6 +66,9 @@ export function createDial(p, measure) {
   const b = bl > 1e-6 ? [u[0] / bl, u[1] / bl] : [0, 1]; // Fußlinie des Dreiecks
   const c = [-b[1], b[0]];                               // quer dazu
   const flat = sigma < FLACH;
+  // Halbe Ausdehnung der Platte in einer Richtung (Radius der einbeschriebenen Ellipse)
+  const extent = (d) => RX * RY / Math.hypot(RY * d[0], RX * d[1]);
+  const Rb = extent(b), Rc = extent(c);
 
   const hours = [];
   for (let k = 0; k < 48; k++) {
@@ -88,19 +91,19 @@ export function createDial(p, measure) {
   const gw = p.gnomonWidth;
 
   // Passt ein Rechteck (halbe Maße a, b) um Punkt q in den Innenraum?
-  const corner = 0.09 * p.size;
+  const corner = 0.18 * R;
   const inside = (q, hw, hh, inset) => {
-    const r = R - inset;
-    if (p.shape === 'rund') return Math.hypot(Math.abs(q[0]) + hw, Math.abs(q[1]) + hh) <= r;
+    const rx = RX - inset, ry = RY - inset;
+    if (p.shape === 'rund') return Math.hypot(Math.abs(q[0]) + hw, Math.abs(q[1]) + hh) <= rx;
     const x = Math.abs(q[0]) + hw, y = Math.abs(q[1]) + hh, rc = Math.max(0, corner - inset);
-    if (x > r || y > r) return false;
-    return x < r - rc || y < r - rc || Math.hypot(x - r + rc, y - r + rc) <= rc;
+    if (x > rx || y > ry) return false;
+    return x < rx - rc || y < ry - rc || Math.hypot(x - rx + rc, y - ry + rc) <= rc;
   };
   const at = (q, d, t) => [q[0] + d[0] * t, q[1] + d[1] * t];
   // Größtes t, bei dem das Rechteck auf dem Strahl noch hineinpasst.
   const reach = (q, d, hw, hh, inset) => {
     if (!inside(q, hw, hh, inset)) return -1;
-    let lo = 0, hi = 4 * R;
+    let lo = 0, hi = 4 * Math.max(RX, RY);
     for (let i = 0; i < 40; i++) {
       const m = (lo + hi) / 2;
       if (inside(at(q, d, m), hw, hh, inset)) lo = m; else hi = m;
@@ -116,19 +119,20 @@ export function createDial(p, measure) {
   if (flat) {
     const off = (h) => -Math.cos(sigma) * Math.tan(h.tau);
     const pitch = (measure(hourLabel(12, p.roman)).w + 0.25) * p.digitHeight;
+    const tallest = 0.42 * Math.min(Rc, 1.3 * R);
     let span, limit = 76;
     do {
       limit -= 4;
       const o = hours.filter((h) => !h.half && Math.abs(h.tau) <= limit * RAD).map(off);
       span = [Math.min(0, ...o), Math.max(0, ...o)];
-      edgeHeight = Math.min(0.42 * R, 1.3 * R / Math.max(0.1, span[1] - span[0]));
+      edgeHeight = Math.min(tallest, 1.3 * Rc / Math.max(0.1, span[1] - span[0]));
       // Nachbarstunden sollen auch dicht am Dreieck eine Ziffer breit auseinander liegen.
-    } while (edgeHeight * Math.tan(15 * RAD) < pitch && limit > 48 && edgeHeight < 0.419 * R);
+    } while (edgeHeight * Math.tan(15 * RAD) < pitch && limit > 48 && edgeHeight < 0.999 * tallest);
     const q = -edgeHeight * (span[0] + span[1]) / 2;
     foot = [c[0] * q, c[1] * q];
     for (const h of hours) h.off = edgeHeight * off(h);
   } else {
-    const k = (p.mount === 'boden' ? 0.35 * Math.cos(sigma) : 0.5) * R;
+    const k = (p.mount === 'boden' ? 0.35 * Math.cos(sigma) : 0.5) * Rb;
     foot = [-b[0] * k, -b[1] * k];
   }
 
@@ -197,7 +201,7 @@ export function createDial(p, measure) {
     const s0 = -Math.max(0.2 * R, Math.min(free([-b[0], -b[1]]), 0.9 * edgeHeight / Math.max(1e-6, tan)));
     profile = [[s0, 0], [s1, 0], [s1, edgeHeight + s1 * tan], [s0, edgeHeight + s0 * tan]];
   } else {
-    const run = Math.min(Math.max(0.3 * R, free(b)), (p.mount === 'boden' ? 1.0 : 0.9) * R / tan);
+    const run = Math.min(Math.max(0.3 * R, free(b)), (p.mount === 'boden' ? 1.0 : 0.9) * Math.min(Rb, 1.3 * R) / tan);
     profile = [[0, 0], [Math.max(run, 0.2 * R), 0], [run, run * tan]];
   }
   const gnomon = { foot, b, c, width: gw, profile, flat };
@@ -228,9 +232,9 @@ export function createDial(p, measure) {
       && plan.labels.every((l) => Math.hypot(Math.max(0, Math.abs(q[0] - l.x) - l.hw), Math.max(0, Math.abs(q[1] - l.y) - l.hh)) > HEAD + 0.6);
     let best = null;
     const step = R / 24;
-    for (let y = R; y >= -R; y -= step) {
+    for (let y = RY; y >= -RY; y -= step) {
       const xs = [];
-      for (let x = -R; x <= R; x += step) if (clear([x, y])) xs.push(x);
+      for (let x = -RX; x <= RX; x += step) if (clear([x, y])) xs.push(x);
       if (xs.length < 2) continue;
       for (const x0 of xs) {
         const x1 = xs.reduce((m, x) => (Math.abs(x + x0) < Math.abs(m + x0) ? x : m), xs[0]);
@@ -249,7 +253,7 @@ export function createDial(p, measure) {
   else if (whole < 5) warnings.unshift(`Diese Wand bekommt wenig Sonne: Nur ${whole} ${whole === 1 ? 'Stunde lässt' : 'Stunden lassen'} sich ablesen.`);
 
   return {
-    R, size: p.size, shape: p.shape, corner, margin, lineWidth, basis, sigma, style: u,
+    width: p.width, height: p.height, shape: p.shape, corner, margin, lineWidth, basis, sigma, style: u,
     digitHeight: fs, labels: plan.labels, lines: plan.lines, ticks, gnomon, holes, holeHead: HEAD, holeBore: 2.25,
     warnings,
   };
