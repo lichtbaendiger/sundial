@@ -3,7 +3,10 @@ import Module from '../vendor/manifold-3d/manifold.js';
 
 let ready;
 export function initModeler() {
-  ready ??= Module().then((m) => { m.setup(); return m; });
+  if (!ready) {
+    ready = Module().then((m) => { m.setup(); return m; });
+    ready.catch(() => { ready = null; }); // nach einem Ladefehler erneut versuchen
+  }
   return ready;
 }
 

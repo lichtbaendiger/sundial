@@ -295,9 +295,17 @@ async function build() {
     $$('[data-warnungen]').forEach((p) => { p.textContent = (state.step === 'wand' ? dial.warnings.filter((w) => w.includes('Wand')) : dial.warnings).join(' '); });
     if (state.step === 'gestalten' || state.step === 'drucken') {
       model = await buildModel(dial, font, { plate: state.plate, relief: state.relief });
-      preview ??= new Preview($('#modell-fenster'));
+      if (preview === undefined) {
+        try { preview = new Preview($('#modell-fenster')); } catch (err) {
+          // Ohne WebGL gibt es keine Vorschau, das Modell selbst ist trotzdem fertig.
+          console.warn(err);
+          preview = null;
+          $('.sonnenlauf').hidden = true;
+          $('#modell-fenster').innerHTML = '<p class="ohne-bild">Dein Browser zeigt keine 3D-Grafik an. Die Datei lässt sich trotzdem herunterladen.</p>';
+        }
+      }
       if (lastKey !== dialKey()) { lastKey = dialKey(); freshTime = true; if (!touched.has('day')) daySelect.value = defaultDay(); }
-      preview.setModel(model, dial, state.colors === 'zwei');
+      preview?.setModel(model, dial, state.colors === 'zwei');
       setTimeRange();
       showPrint();
     }
