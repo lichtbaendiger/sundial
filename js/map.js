@@ -1,5 +1,7 @@
-// Karte: Standort wählen und Wand mit zwei Ziehpunkten einzeichnen.
+// Karte: Standort wählen und eine Wand oder Bodenlinie mit zwei Ziehpunkten einzeichnen.
 import * as L from '../vendor/leaflet/leaflet.js';
+
+const ARROW = [[-6, 6], [-6, 38], [-15, 38], [0, 60], [15, 38], [6, 38], [6, 6]];
 
 const icon = (cls, size) => L.divIcon({ className: `punkt ${cls}`, iconSize: [size, size], html: '<i></i>' });
 
@@ -37,20 +39,32 @@ export class SiteMap {
         this.map, () => this.wallChanged());
       return m.on('drag', () => this.wallChanged());
     };
-    this.ends = [end('Wand, erstes Ende'), end('Wand, zweites Ende')];
+    this.ends = [end('Erstes Ende der Linie'), end('Zweites Ende der Linie')];
     this.band = L.polygon([], { className: 'wand-aussen', stroke: false, fillColor: '#ffc93c', fillOpacity: 0.55, interactive: false });
     this.line = L.polyline([], { color: '#22315f', weight: 7, interactive: false });
     this.arrow = L.polygon([], { color: '#22315f', weight: 2, fillColor: '#ffc93c', fillOpacity: 1, interactive: false });
     this.wall = L.layerGroup([this.band, this.line, this.arrow, ...this.ends]);
-    this.map.on('zoomend', () => { if (this.mode === 'wand') this.drawWall(); });
+    // Pfeil für die Ausrichtung nach Norden (auf der Südhalbkugel nach Süden), ohne Ziehpunkte
+    this.north = L.polygon([], { color: '#22315f', weight: 2, fillColor: '#ffc93c', fillOpacity: 1, interactive: false });
+    this.map.on('zoomend', () => {
+      if (this.mode === 'wand') this.drawWall();
+      if (this.mode === 'nord') this.drawNorth();
+    });
     this.side = 1;
   }
 
+  /** 'standort', 'wand' (Linie mit Ziehpunkten) oder 'nord' (nur Pfeil nach Norden) */
   setMode(mode) {
     this.mode = mode;
     const m = this.map;
     m.invalidateSize();
-    if (mode === 'standort') { this.wall.remove(); if (this.hasPlace) this.place.addTo(m); }
+    if (mode !== 'wand') { this.wall.remove(); if (this.hasPlace) this.place.addTo(m); }
+    if (mode !== 'nord') this.north.remove();
+    if (mode === 'nord') {
+      m.setView(this.place.getLatLng(), Math.max(19, m.getZoom()), { animate: false });
+      this.north.addTo(m);
+      this.drawNorth();
+    }
     if (mode === 'wand') {
       this.place.remove();
       this.wall.addTo(m);
@@ -66,6 +80,7 @@ export class SiteMap {
     this.place.setLatLng([lat, lon]);
     if (this.mode === 'standort') this.place.addTo(this.map);
     if (zoom) this.map.setView([lat, lon], zoom, { animate: false });
+    if (this.mode === 'nord') this.drawNorth();
   }
 
   resetWall() {
@@ -80,7 +95,7 @@ export class SiteMap {
 
   flip() { this.side *= -1; this.wallChanged(); }
 
-  /** Himmelsrichtung, in die die Wand schaut (0 = Norden, 90 = Osten). */
+  /** Himmelsrichtung, in die der Pfeil zeigt (0 = Norden, 90 = Osten). */
   get azimuth() {
     const [a, b] = this.ends.map((m) => this.map.project(m.getLatLng(), 22));
     const along = Math.atan2(b.x - a.x, a.y - b.y) * 180 / Math.PI;
@@ -99,7 +114,12 @@ export class SiteMap {
     const off = (q, x, y) => q.add(n.multiplyBy(y)).add(t.multiplyBy(x));
     this.line.setLatLngs([A, B]);
     this.band.setLatLngs(ll([a, b, off(b, 0, 26), off(a, 0, 26)]));
-    this.arrow.setLatLngs(ll([off(mid, -6, 6), off(mid, -6, 38), off(mid, -15, 38), off(mid, 0, 60), off(mid, 15, 38), off(mid, 6, 38), off(mid, 6, 6)]));
+    this.arrow.setLatLngs(ll(ARROW.map(([x, y]) => off(mid, x, y))));
+  }
+
+  drawNorth() {
+    const c = this.map.latLngToLayerPoint(this.place.getLatLng());
+    this.north.setLatLngs(ARROW.map(([x, y]) => this.map.layerPointToLatLng(c.add(this.place.getLatLng().lat >= 0 ? [x, -y - 16] : [x, y + 16]))));
   }
 }
 

@@ -9,18 +9,21 @@ import { makeDownload, toSTL } from '../js/export.js';
 
 const font = fontFromBuffer(new Uint8Array(readFileSync(new URL('../fonts/cinzel.woff', import.meta.url))).buffer);
 const BASE = {
-  mount: 'wand', lat: 47.27, lon: 11.39, wallAzimuth: 180, utcOffset: 1, shape: 'rund',
+  mount: 'wand', lat: 47.27, lon: 11.39, azimuth: 180, utcOffset: 1, shape: 'rund',
   size: 160, digitHeight: 9, gnomonWidth: 3, roman: false, halfHours: true, holes: false,
 };
 const CASES = {
-  Boden: { mount: 'boden' },
-  'Boden, Südhalbkugel': { mount: 'boden', lat: -33.87, lon: 151.2, utcOffset: 10 },
-  'Boden, Äquatornähe': { mount: 'boden', lat: 1, lon: 33, utcOffset: 3 },
+  Boden: { mount: 'boden', azimuth: null },
+  'Boden, schräg nach Fliesen': { mount: 'boden', azimuth: 152, shape: 'eckig' },
+  'Boden, 45° gedreht': { mount: 'boden', azimuth: 225, shape: 'eckig' },
+  'Boden, von Norden gelesen': { mount: 'boden', azimuth: 10, shape: 'eckig' },
+  'Boden, Südhalbkugel': { mount: 'boden', azimuth: null, lat: -33.87, lon: 151.2, utcOffset: 10 },
+  'Boden, Äquatornähe': { mount: 'boden', azimuth: null, lat: 1, lon: 33, utcOffset: 3 },
   Südwand: {},
-  Südwestwand: { wallAzimuth: 235, shape: 'eckig' },
-  Ostwand: { wallAzimuth: 90, shape: 'eckig' },
-  Westwand: { wallAzimuth: 262 },
-  Nordwand: { wallAzimuth: 355 },
+  Südwestwand: { azimuth: 235, shape: 'eckig' },
+  Ostwand: { azimuth: 90, shape: 'eckig' },
+  Westwand: { azimuth: 262 },
+  Nordwand: { azimuth: 355 },
 };
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const dialFor = (c) => { const p = { ...BASE, ...c }; return [p, createDial(p, (t) => font.shape(t))]; };
@@ -82,6 +85,14 @@ test('Beschriftung', () => {
   assert.equal(hourLabel(18, true), 'XVIII');
   assert.equal(hourLabel(24, false), '0');
   assert.equal(compassName(359), 'Norden');
+});
+
+test('Bodenuhr: Dreieck zeigt auch gedreht nach Norden', () => {
+  for (const azimuth of [null, 152, 225, 10, 300]) {
+    const { basis, gnomon } = dialFor({ mount: 'boden', azimuth })[1];
+    const [east, north] = [0, 1].map((i) => basis.x[i] * gnomon.b[0] + basis.y[i] * gnomon.b[1]);
+    assert.ok(Math.abs(east) < 1e-9 && north > 0.999, `${azimuth}`);
+  }
 });
 
 test('Sommerzeit verschiebt die Ziffern um eine Stunde', () => {

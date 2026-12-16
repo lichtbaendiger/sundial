@@ -57,11 +57,15 @@
     </section>
 
     <section data-for="wand" aria-labelledby="t-wand">
-      <h2 id="t-wand">Zeichne die Wand ein</h2>
-      <p>Ziehe die beiden Punkte an die Enden der Hauswand. Der gelbe Pfeil zeigt nach draußen, dorthin, wo die Uhr hängt.</p>
-      <p class="befund">Die Wand schaut nach <strong id="richtung"></strong></p>
-      <button type="button" id="seite" class="zweit">Andere Seite der Wand</button>
-      <p class="hinweis">Je weiter die Punkte auseinander liegen, desto genauer wird die Uhr. Ein Grad Abweichung verschiebt die Anzeige um etwa 3 bis 4 Minuten.</p>
+      <h2 id="t-wand"></h2>
+      <fieldset class="wahl" id="ausrichtung"><legend>Ausrichtung</legend>
+        <label><input type="radio" name="ausrichtung" value="nord" checked><span id="nord-text"></span></label>
+        <label><input type="radio" name="ausrichtung" value="linie"><span>An einer Linie <small>Fliesen, Hauswand, Terrasse</small></span></label>
+      </fieldset>
+      <p id="linie-text"></p>
+      <p class="befund"><span id="befund-text"></span> <strong id="richtung"></strong></p>
+      <button type="button" id="seite" class="zweit"></button>
+      <p class="hinweis" id="genauigkeit">Je weiter die Punkte auseinander liegen, desto genauer wird die Uhr. Ein Grad Abweichung verschiebt die Anzeige um etwa 3 bis 4 Minuten.</p>
       <p class="meldung" data-warnungen></p>
     </section>
 

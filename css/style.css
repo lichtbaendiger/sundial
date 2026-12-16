@@ -49,6 +49,7 @@ main { flex: 1; display: flex; flex-direction: column; }
 .modell-fenster canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .baut { position: absolute; top: .75rem; left: .75rem; background: var(--putz); padding: .125rem .625rem; }
 [data-step="standort"] .buehne { height: 38dvh; }
+[data-step="wand"] .buehne { height: 40dvh; }
 [data-step="gestalten"] .buehne { position: sticky; top: 0; }
 .sonnenlauf { display: grid; grid-template-columns: auto 1fr; gap: .125rem 1rem; align-items: center; padding: .375rem 1rem .5rem; background: var(--schatten); color: #fff; font-size: 1rem; }
 .sonnenlauf p { grid-column: 1 / -1; }
@@ -150,7 +151,7 @@ input[type="range"]::-moz-range-thumb { width: 22px; height: 22px; border-radius
 @media (min-width: 900px) {
   body:not([data-step="montage"]) { height: 100dvh; overflow: hidden; }
   body:not([data-step="montage"]) main { flex-direction: row-reverse; min-height: 0; }
-  .buehne, [data-step="standort"] .buehne, [data-step="gestalten"] .buehne { flex: 1; height: auto; position: relative; }
+  .buehne, [data-step="standort"] .buehne, [data-step="wand"] .buehne, [data-step="gestalten"] .buehne { flex: 1; height: auto; position: relative; }
   body:not([data-step="montage"]) .bedienung { flex: none; width: 25rem; overflow-y: auto; }
   .bedienung section { padding: 1.5rem; }
   .weiter { padding-inline: 1.5rem; }

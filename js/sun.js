@@ -72,4 +72,6 @@ export function formatOffset(h) {
 
 const HIMMEL = ['Norden', 'Nordnordosten', 'Nordosten', 'Ostnordosten', 'Osten', 'Ostsüdosten', 'Südosten', 'Südsüdosten',
   'Süden', 'Südsüdwesten', 'Südwesten', 'Westsüdwesten', 'Westen', 'Westnordwesten', 'Nordwesten', 'Nordnordwesten'];
+const KURZ = ['N', 'NNO', 'NO', 'ONO', 'O', 'OSO', 'SO', 'SSO', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
+export const compassShort = (az) => KURZ[Math.round((((az % 360) + 360) % 360) / 22.5) % 16];
 export const compassName = (az) => HIMMEL[Math.round((((az % 360) + 360) % 360) / 22.5) % 16];

@@ -1,5 +1,28 @@
 // 3D-Vorschau mit echtem Sonnenstand. Welt: x = Osten, y = oben, z = Süden.
 import * as T from '../vendor/three/three.min.js';
+import { RAD, compassShort } from './sun.js';
+
+/** Beschriftung, die flach auf dem Boden oder der Wand liegt. Norden ist gelb hinterlegt. */
+function sign(text, size) {
+  const c = document.createElement('canvas'), g = c.getContext('2d');
+  c.width = 384; c.height = 192;
+  if (text === 'N') {
+    g.fillStyle = '#ffc93c'; g.strokeStyle = '#22315f'; g.lineWidth = 8;
+    g.beginPath(); g.arc(192, 96, 88, 0, 7); g.fill(); g.stroke();
+  }
+  g.fillStyle = '#22315f';
+  g.font = '800 150px "Alegreya Sans", sans-serif';
+  g.textAlign = 'center';
+  const m = g.measureText(text);
+  g.fillText(text, 192, 96 + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2);
+  const map = new T.CanvasTexture(c);
+  map.colorSpace = T.SRGBColorSpace;
+  map.anisotropy = 8;
+  const mesh = new T.Mesh(new T.PlaneGeometry(2 * size, size),
+    new T.MeshBasicMaterial({ map, transparent: true, depthWrite: false }));
+  mesh.position.z = size * 0.03;
+  return mesh;
+}
 
 export class Preview {
   constructor(host) {
@@ -34,6 +57,8 @@ export class Preview {
     this.base.receiveShadow = true;
     this.dial.add(this.base);
     this.parts = [];
+    this.signs = [];
+    document.fonts?.load('800 20px "Alegreya Sans"').then(() => { if (this.dialData) { this.placeSigns(); this.render(); } });
 
     new ResizeObserver(() => this.resize()).observe(host);
   }
@@ -60,6 +85,8 @@ export class Preview {
     this.base.scale.set(dial.size * 30, dial.size * 30, 1);
     this.axes = { X: new T.Vector3(...X), Y: new T.Vector3(...Y), Z: new T.Vector3(...Z) };
     this.size = dial.size;
+    this.dialData = dial;
+    this.placeSigns();
     this.modelHeight = model.height;
 
     const r = dial.size;
@@ -75,32 +102,53 @@ export class Preview {
     this.render();
   }
 
+  /** Himmelsrichtungen rund um die Uhr. An der Wand stehen sie links und rechts. */
+  placeSigns() {
+    for (const s of this.signs) { this.dial.remove(s); s.geometry.dispose(); s.material.map.dispose(); s.material.dispose(); }
+    const { basis, size, shape } = this.dialData;
+    const h = size * 0.15, gap = size * 0.1;
+    const azimuths = basis.n[2] > 0.5 ? [0, 90, 180, 270]
+      : [-1, 1].map((k) => Math.atan2(k * basis.x[0], k * basis.x[1]) / RAD);
+    this.signs = azimuths.map((az) => {
+      const e = Math.sin(az * RAD), n = Math.cos(az * RAD);
+      const dx = basis.x[0] * e + basis.x[1] * n, dy = basis.y[0] * e + basis.y[1] * n;
+      const edge = size / 2 / (shape === 'rund' ? 1 : Math.max(Math.abs(dx), Math.abs(dy)));
+      const text = compassShort(az), s = sign(text, h);
+      const r = edge + gap + (text.length - 1) * h * 0.25;
+      s.position.x = dx * r; s.position.y = dy * r;
+      this.dial.add(s);
+      return s;
+    });
+  }
+
   resetView() {
     const { X, Y, Z } = this.axes;
     const flat = Z.y > 0.5;
     const dir = flat
-      ? new T.Vector3().addScaledVector(X, -0.25).addScaledVector(Y, -0.8).addScaledVector(Z, 1)
+      // seitlich versetzt, damit das Dreieck das N nicht verdeckt
+      ? new T.Vector3().addScaledVector(X, this.dialData.gnomon.b[0] > 0.05 ? 0.32 : -0.32).addScaledVector(Y, -0.8).addScaledVector(Z, 1)
       : new T.Vector3().addScaledVector(X, -0.5).addScaledVector(Y, 0.12).addScaledVector(Z, 1);
     const aspect = Math.min(1, this.camera.aspect);
-    const dist = this.size * 2.05 / aspect;
+    const dist = this.size * 2.7 / aspect;
     this.camera.near = this.size / 20;
     this.camera.far = this.size * 40;
     this.camera.updateProjectionMatrix();
-    this.controls.target.copy(Z).multiplyScalar(this.modelHeight * (flat ? 0.4 : 0.15));
+    this.controls.target.copy(Z).multiplyScalar(this.modelHeight * (flat ? 0.25 : 0.15));
     this.camera.position.copy(dir.normalize().multiplyScalar(dist)).add(this.controls.target);
     this.controls.minDistance = this.size * 0.8;
     this.controls.maxDistance = this.size * 8;
     this.controls.update();
   }
 
-  /** s: Sonnenrichtung [Ost, Nord, Oben]; lit: trifft die Sonne das Zifferblatt? */
-  setSun(s, lit) { this.s = s; this.lit = lit; if (this.size) { this.placeSun(); this.render(); } }
+  /** s: Sonnenrichtung [Ost, Nord, Oben]; front: wie steil das Licht auftrifft (0 = gar nicht, 1 = senkrecht) */
+  setSun(s, front) { this.s = s; this.front = front; if (this.size) { this.placeSun(); this.render(); } }
 
   placeSun() {
     if (!this.s) return;
     this.sun.position.set(this.s[0], this.s[2], -this.s[1]).multiplyScalar(this.size * 4);
-    this.sun.intensity = this.lit ? 2.3 : 0;
-    this.sky.intensity = this.lit ? 1.15 : 1.7;
+    // Flaches Licht wird aufgehellt wie von einer Kamera, sonst wäre der Winter kaum zu erkennen.
+    this.sun.intensity = this.front > 0 ? Math.min(7, Math.max(1.8, 1.7 / this.front)) : 0;
+    this.sky.intensity = this.front > 0 ? 1.3 : 1.7;
   }
 
   resize() {

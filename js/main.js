@@ -11,7 +11,7 @@ const $$ = (s) => [...document.querySelectorAll(s)];
 const komma = (x, n = 1) => x.toFixed(n).replace('.', ',').replace(/,0+$/, '');
 
 const state = {
-  step: 'montage', mount: null, lat: null, lon: null, place: '', wallAzimuth: 180, wallSeen: false, tz: null,
+  step: 'montage', mount: null, lat: null, lon: null, place: '', align: 'nord', wallAzimuth: 180, wallSeen: false, tz: null,
   time: null, colors: 'zwei', shape: 'rund', roman: false, font: 'cinzel', customFont: null,
   halfHours: true, holes: false, format: 'stl',
   size: 160, digitHeight: 9, plate: 5, relief: 1.2, gnomonWidth: 3,
@@ -21,13 +21,17 @@ const touched = new Set();
 /* ---------- Schritte und Stundenfächer ---------- */
 
 const TITLES = { montage: 'Montage', standort: 'Standort', wand: 'Wand', gestalten: 'Gestalten', drucken: 'Drucken' };
-const steps = () => ['montage', 'standort', ...(state.mount === 'boden' ? [] : ['wand']), 'gestalten', 'drucken'];
+const steps = () => ['montage', 'standort', 'wand', 'gestalten', 'drucken'];
+const titleOf = (s) => (s === 'wand' && state.mount === 'boden' ? 'Richtung' : TITLES[s]);
+// Die Bodenuhr liegt entweder nach Norden oder an einer eingezeichneten Linie.
+const toNorth = () => state.mount === 'boden' && state.align === 'nord';
+const azimuth = () => (toNorth() ? null : state.wallAzimuth);
 const reachable = (s) => {
   if (s === 'montage') return true;
   if (!state.mount) return false;
   if (s === 'standort') return true;
   if (state.lat === null) return false;
-  return s === 'wand' || state.mount === 'boden' || state.wallSeen; // ohne eingezeichnete Wand kein Modell
+  return s === 'wand' || toNorth() || state.wallSeen; // ohne eingezeichnete Linie kein Modell
 };
 
 let fanTip = null, fanAnim = 0;
@@ -44,7 +48,7 @@ function drawFan(animate) {
   $('#strahlen').innerHTML = pos.map(([x, y]) => `<line x1="${foot[0]}" y1="${foot[1]}" x2="${x}" y2="${y - 3}"/>`).join('');
   list.replaceChildren(...names.map((s, i) => {
     const li = document.createElement('li'), b = document.createElement('button');
-    b.type = 'button'; b.textContent = TITLES[s]; b.disabled = !reachable(s);
+    b.type = 'button'; b.textContent = titleOf(s); b.disabled = !reachable(s);
     if (s === state.step) b.setAttribute('aria-current', 'step');
     b.onclick = () => go(s);
     li.style.left = `${pos[i][0]}px`; li.style.top = `${pos[i][1]}px`;
@@ -72,7 +76,7 @@ let map, preview;
 function go(step) {
   if (!reachable(step)) return;
   state.step = step;
-  if (step === 'wand') state.wallSeen = true;
+  if (step === 'wand' && !toNorth()) state.wallSeen = true;
   document.body.dataset.step = step;
   $$('[data-for]').forEach((s) => { s.hidden = s.dataset.for !== step; });
   const onMap = step === 'standort' || step === 'wand', onModel = step === 'gestalten' || step === 'drucken';
@@ -84,7 +88,7 @@ function go(step) {
       onLocation: (p) => setLocation(p.lat, p.lng, ''),
       onWall: (az) => { state.wallAzimuth = az; showWall(); queueBuild(); },
     });
-    map.setMode(step);
+    if (step === 'wand') showDirection(); else map.setMode(step);
   }
   if (onModel) queueBuild();
   drawFan(true);
@@ -126,6 +130,7 @@ function setLocation(lat, lon, name, zoom) {
   const coord = `${komma(Math.abs(lat), 4)}° ${lat >= 0 ? 'Nord' : 'Süd'}, ${komma(Math.abs(lon), 4)}° ${lon >= 0 ? 'Ost' : 'West'}`;
   say('#ort-meldung', `${name ? `${name}: ` : 'Standort: '}${coord}`);
   showTime();
+  if (state.step === 'wand') showDirection();
   drawFan(false);
   updateNav();
 }
@@ -173,9 +178,42 @@ $('#gps').onclick = async (e) => {
   } catch (err) { say('#ort-meldung', err.message, true); } finally { b.disabled = false; }
 };
 
-/* ---------- Wand ---------- */
+/* ---------- Wand oder Richtung der Bodenuhr ---------- */
 
-function showWall() { $('#richtung').textContent = `${compassName(state.wallAzimuth)} (${Math.round(state.wallAzimuth) % 360}°)`; }
+const direction = (az) => `${compassName(az)} (${Math.round(az) % 360}°)`;
+function showWall() { $('#richtung').textContent = direction(state.wallAzimuth); }
+
+function showDirection() {
+  const floor = state.mount === 'boden', north = toNorth();
+  const [pole, reader] = state.lat >= 0 ? ['Norden', 'Süden'] : ['Süden', 'Norden'];
+  $('#t-wand').textContent = floor ? 'Wie soll die Uhr liegen?' : 'Zeichne die Wand ein';
+  $('#ausrichtung').hidden = !floor;
+  $('#nord-text').innerHTML = `Nach ${pole} <small>wie ein Kompass</small>`;
+  $(`[name=ausrichtung][value=${state.align}]`).checked = true;
+  $('#linie-text').textContent = !floor
+    ? 'Ziehe die beiden Punkte an die Enden der Hauswand. Der gelbe Pfeil zeigt nach draußen, dorthin, wo die Uhr hängt.'
+    : north ? `Der Pfeil zeigt nach ${pole}, dorthin zeigt auch die hohe Seite des Dreiecks. Die Ziffern liest du von ${reader} aus.`
+      : 'Lege die Punkte an eine Kante, die parallel zu deinen Fliesen läuft, zum Beispiel an die Hauswand. Der gelbe Pfeil zeigt zu der Seite, von der du die Ziffern liest. Das Dreieck sitzt dann schräg auf der Platte.';
+  $('#befund-text').textContent = floor ? 'Die Unterkante der Uhr zeigt nach' : 'Die Wand schaut nach';
+  $('#seite').textContent = floor ? 'Von der anderen Seite lesen' : 'Andere Seite der Wand';
+  $('.befund').hidden = $('#seite').hidden = $('#genauigkeit').hidden = north;
+  map.setMode(north ? 'nord' : 'wand');
+}
+
+$$('[name=ausrichtung]').forEach((r) => {
+  r.onchange = () => {
+    state.align = r.value;
+    if (state.align === 'linie') {
+      state.wallSeen = true;
+      // Eine runde Uhr hat keine Kante, die sich anlegen lässt.
+      if (!touched.has('shape')) { state.shape = 'eckig'; $('[name=form][value=eckig]').checked = true; nameSize(); }
+    }
+    showDirection();
+    queueBuild();
+    drawFan(false);
+    updateNav();
+  };
+});
 $('#seite').onclick = () => map.flip();
 
 /* ---------- Gestaltung ---------- */
@@ -194,7 +232,8 @@ function showTime() {
 const radios = (name, fn) => $$(`[name=${name}]`).forEach((r) => { r.onchange = () => { fn(r.value); queueBuild(); }; });
 radios('zeit', (v) => { state.time = v; touched.add('time'); if (!touched.has('day')) daySelect.value = defaultDay(); freshTime = true; });
 radios('farbe', (v) => { state.colors = v; });
-radios('form', (v) => { state.shape = v; $('#r-size')?.closest('label').querySelector('span').replaceChildren(v === 'rund' ? 'Durchmesser' : 'Seitenlänge'); });
+const nameSize = () => $('#r-size').closest('label').querySelector('span').replaceChildren(state.shape === 'rund' ? 'Durchmesser' : 'Seitenlänge');
+radios('form', (v) => { state.shape = v; touched.add('shape'); nameSize(); });
 radios('ziffern', (v) => { state.roman = v === 'roemisch'; });
 radios('format', (v) => { state.format = v; });
 $('#halbe').onchange = (e) => { state.halfHours = e.target.checked; queueBuild(); };
@@ -271,7 +310,7 @@ $('#schriftdatei').onchange = async (e) => {
 /* ---------- Modell bauen ---------- */
 
 let model = null, dial = null, building = false, dirty = false, timer = 0, freshTime = true, buildError = false;
-const dialKey = () => [state.mount, state.lat, state.lon, Math.round(state.wallAzimuth * 10)].join();
+const dialKey = () => [state.mount, state.lat, state.lon, toNorth() ? 'n' : Math.round(state.wallAzimuth * 10)].join();
 let lastKey = '';
 
 function queueBuild() {
@@ -288,7 +327,7 @@ async function build() {
     const font = state.font === 'eigene' ? state.customFont : await loadFont(state.font);
     dirty = false;
     dial = createDial({
-      mount: state.mount, lat: state.lat, lon: state.lon, wallAzimuth: state.wallAzimuth, utcOffset: utcOffset(),
+      mount: state.mount, lat: state.lat, lon: state.lon, azimuth: azimuth(), utcOffset: utcOffset(),
       shape: state.shape, size: state.size, digitHeight: state.digitHeight, gnomonWidth: state.gnomonWidth,
       roman: state.roman, halfHours: state.halfHours, holes: state.holes,
     }, (t) => font.shape(t));
@@ -358,7 +397,7 @@ function updateSun() {
   const s = sunVector(hourAngle(clock, off, state.lon, eot), dec, state.lat);
   const front = s[0] * dial.basis.n[0] + s[1] * dial.basis.n[1] + s[2] * dial.basis.n[2];
   const lit = s[2] > 0 && front > 0.01;
-  preview.setSun(s, lit);
+  preview.setSun(s, lit ? front : 0);
   $('#uhrzeit-text').textContent = lit ? `${clockText(clock)} Uhr, die Sonnenuhr zeigt ${clockText(clock + eot / 60)}` : `${clockText(clock)} Uhr, keine Sonne auf der Uhr`;
 }
 
@@ -368,7 +407,8 @@ const list = (sel, items) => $(sel).replaceChildren(...items.map((t) => Object.a
 
 function showPrint() {
   const two = state.colors === 'zwei', stl = state.format === 'stl';
-  const where = state.mount === 'boden' ? 'Bodenuhr' : `Wanduhr für eine Wand nach ${compassName(state.wallAzimuth)} (${Math.round(state.wallAzimuth) % 360}°)`;
+  const where = state.mount === 'wand' ? `Wanduhr für eine Wand nach ${direction(state.wallAzimuth)}`
+    : toNorth() ? 'Bodenuhr in Nord-Süd-Richtung' : `Bodenuhr, Unterkante nach ${direction(state.wallAzimuth)}`;
   $('#zusammenfassung').textContent = `${where}${state.place ? `, ${state.place}` : ''}, ${state.time === 'sommer' ? 'Sommerzeit' : 'Winterzeit'}. Druckmaß ${komma(state.size)} × ${komma(state.size)} × ${komma(model.height)} mm.`;
   $('#laden').textContent = `${stl ? 'STL' : 'OBJ'} herunterladen`;
   $('#inhalt').textContent = !two ? 'Eine Datei, alles in einem Körper.'
@@ -385,8 +425,10 @@ function showPrint() {
   const pole = state.lat >= 0 ? 'Norden' : 'Süden';
   list('#montage-tipps', state.mount === 'boden' ? [
     'Mit der Wasserwaage genau waagerecht ausrichten.',
-    `Das Dreieck zeigt mit der hohen Seite nach ${pole}. Gemeint ist die geografische Richtung, der Kompass weicht etwas davon ab.`,
-    'Einfacher Abgleich: an einem sonnigen Tag drehen, bis die Uhr die Zeit aus der Vorschau für heute zeigt.',
+    ...(toNorth() ? [] : [`Die Platte parallel zu der eingezeichneten Linie legen. Die Unterkante, von der aus die Ziffern aufrecht stehen, zeigt nach ${direction(state.wallAzimuth)}.`]),
+    `${toNorth() ? '' : 'Zur Kontrolle: '}Das Dreieck zeigt mit der hohen Seite nach ${pole}. Gemeint ist die geografische Richtung, der Kompass weicht etwas davon ab.`,
+    toNorth() ? 'Einfacher Abgleich: an einem sonnigen Tag drehen, bis die Uhr die Zeit aus der Vorschau für heute zeigt.'
+      : 'An einem sonnigen Tag mit der Zeit vergleichen, die die Vorschau für heute anzeigt.',
   ] : [
     'Flach an die eingezeichnete Wand schrauben oder kleben.',
     ...(dial.holes.length ? ['Die beiden Schraublöcher liegen auf gleicher Höhe. Mit der Wasserwaage ausrichten.'] : ['Die Ziffern müssen aufrecht stehen. Mit der Wasserwaage ausrichten.']),

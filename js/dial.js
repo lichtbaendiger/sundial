@@ -9,15 +9,18 @@ import { RAD, EKLIPTIK, sunVector, hourAngle } from './sun.js';
 
 const dot = (a, b) => a.reduce((s, v, i) => s + v * b[i], 0);
 
-/** Achsen des Zifferblatts, ausgedrückt in [Ost, Nord, Oben]. */
-export function dialBasis(mount, lat, wallAzimuth) {
-  if (mount === 'boden') {
-    return lat >= 0
-      ? { x: [1, 0, 0], y: [0, 1, 0], n: [0, 0, 1] }
-      : { x: [-1, 0, 0], y: [0, -1, 0], n: [0, 0, 1] };
-  }
-  const a = wallAzimuth * RAD;
-  return { x: [-Math.cos(a), Math.sin(a), 0], y: [0, 0, 1], n: [Math.sin(a), Math.cos(a), 0] };
+/**
+ * Achsen des Zifferblatts, ausgedrückt in [Ost, Nord, Oben].
+ * azimuth: Wanduhr: Richtung, in die die Wand schaut. Bodenuhr: Richtung der
+ * Unterkante, also der Seite, von der aus die Ziffern aufrecht stehen. Ohne Angabe
+ * liegt die Bodenuhr in Nord-Süd-Richtung.
+ */
+export function dialBasis(mount, lat, azimuth) {
+  const a = (azimuth ?? (lat >= 0 ? 180 : 0)) * RAD;
+  const x = [-Math.cos(a), Math.sin(a), 0], out = [Math.sin(a), Math.cos(a), 0];
+  return mount === 'boden'
+    ? { x, y: [-out[0], -out[1], 0], n: [0, 0, 1] }
+    : { x, y: [0, 0, 1], n: out };
 }
 
 const ROEMISCH = [[10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']];
@@ -45,13 +48,13 @@ function isLit(H, lat, n) {
 const FLACH = 18 * RAD; // darunter wird aus dem Dreieck ein angehobenes Trapez
 
 /**
- * @param {object} p mount, lat, lon, wallAzimuth, utcOffset, shape ('rund'|'eckig'),
+ * @param {object} p mount, lat, lon, azimuth (siehe dialBasis), utcOffset, shape ('rund'|'eckig'),
  *   size, digitHeight, gnomonWidth, roman, halfHours, holes
  * @param {(text:string)=>{w:number,h:number}} measure Textmaße bei Ziffernhöhe 1
  */
 export function createDial(p, measure) {
   const R = p.size / 2;
-  const basis = dialBasis(p.mount, p.lat, p.wallAzimuth);
+  const basis = dialBasis(p.mount, p.lat, p.azimuth);
   const local = (v) => [dot(v, basis.x), dot(v, basis.y), dot(v, basis.n)];
 
   // Erdachse, so gerichtet, dass sie aus dem Zifferblatt heraus zeigt.

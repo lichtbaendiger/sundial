@@ -9,11 +9,12 @@ Webapp, die eine Sonnenuhr für einen bestimmten Standort berechnet und als 3D-M
 - Montage auf dem Boden oder an der Wand
 - Standort über die OpenStreetMap-Ortssuche, per GPS oder durch Tippen auf die Karte
 - Ausrichtung der Wand mit zwei Ziehpunkten auf der Karte
+- Bodenuhr nach Norden oder parallel zu einer Linie, zum Beispiel zu Fliesen oder zur Hauswand
 - Winterzeit oder Sommerzeit, die Zeitzone wird aus dem Standort bestimmt
 - Schattendreieck statt Schattenstab
 - Größe, Form, Ziffernhöhe, Plattendicke, Reliefhöhe und Schriftart einstellbar, eigene Schriften (TTF, OTF, WOFF) möglich
 - Schrift und Dreieck schwarz auf weißem Körper, oder alles einfarbig
-- 3D-Vorschau mit dem echten Sonnenstand zu jeder Uhrzeit
+- 3D-Vorschau mit Himmelsrichtungen und dem echten Sonnenstand zu jeder Uhrzeit
 - Ausgabe als STL oder OBJ in Millimetern
 
 ## Starten
