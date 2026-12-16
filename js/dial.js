@@ -51,10 +51,53 @@ const FLACH = 18 * RAD; // darunter wird aus dem Dreieck ein angehobenes Trapez
  * @param {object} p mount, lat, lon, azimuth (siehe dialBasis), utcOffset, shape ('rund'|'eckig'),
  *   width, height (bei runden Uhren beide gleich), digitHeight, gnomonWidth, roman, halfHours, holes,
  *   corner (Eckenradius bei eckigen Uhren, 0 = scharfe Ecken),
- *   gnomonHeight (höchster Punkt über der Platte, ohne Angabe so hoch wie möglich)
+ *   gnomonHeight (höchster Punkt über der Platte, ohne Angabe so hoch wie möglich),
+ *   tipRadius (Rundung der Spitze, beim Trapez der beiden oberen Ecken)
  * @param {(text:string)=>{w:number,h:number}} measure Textmaße bei Ziffernhöhe 1
  */
 export function createDial(p, measure) {
+  const dial = sizedDial(p, measure);
+  return { ...dial, gnomon: roundTop(dial.gnomon, p.tipRadius ?? 0) };
+}
+
+/**
+ * Rundet die Ecken oberhalb der Platte. Die Schattenkante bleibt dazwischen gerade,
+ * sie wird nur kürzer. edge: Anfang und Ende dieses geraden Stücks.
+ */
+function roundTop(g, radius) {
+  const pts = g.profile, n = pts.length;
+  const corners = pts.map((v, i) => {
+    if (i < 2) return null; // die ersten beiden Punkte liegen auf der Platte
+    const a = pts[i - 1], b = pts[(i + 1) % n];
+    const la = Math.hypot(a[0] - v[0], a[1] - v[1]), lb = Math.hypot(b[0] - v[0], b[1] - v[1]);
+    const ua = [(a[0] - v[0]) / la, (a[1] - v[1]) / la], ub = [(b[0] - v[0]) / lb, (b[1] - v[1]) / lb];
+    return { v, la, lb, ua, ub, half: Math.acos(Math.max(-1, Math.min(1, ua[0] * ub[0] + ua[1] * ub[1]))) / 2 };
+  });
+  // Mindestens 40 % der Schattenkante bleiben gerade, sonst ließe sich nichts mehr ablesen.
+  const style = corners[2].lb, share = g.flat ? 0.3 : 0.6;
+  const maxRadius = Math.min(...corners.filter(Boolean).map((k, i) =>
+    Math.tan(k.half) * Math.min(share * style, 0.9 * (i === 0 ? k.la : k.lb))));
+  const r = Math.min(radius, maxRadius);
+  if (r < 0.05) return { ...g, maxRadius, edge: g.flat ? [pts[3], pts[2]] : [pts[0], pts[2]] };
+
+  const touch = [];
+  const profile = pts.flatMap((v, i) => {
+    const k = corners[i];
+    if (!k) return [v];
+    const t = r / Math.tan(k.half), m = r / Math.sin(k.half);
+    const on = (d) => [v[0] + d[0] * t, v[1] + d[1] * t];
+    const mid = [k.ua[0] + k.ub[0], k.ua[1] + k.ub[1]], lm = Math.hypot(...mid);
+    const c = [v[0] + mid[0] / lm * m, v[1] + mid[1] / lm * m];
+    const from = on(k.ua), to = on(k.ub);
+    touch.push(i === 2 ? to : from);
+    const a0 = Math.atan2(from[1] - c[1], from[0] - c[0]), turn = Math.PI - 2 * k.half;
+    const steps = Math.max(4, Math.ceil(turn / (4 * RAD)));
+    return Array.from({ length: steps + 1 }, (_, j) => [c[0] + r * Math.cos(a0 + turn * j / steps), c[1] + r * Math.sin(a0 + turn * j / steps)]);
+  });
+  return { ...g, profile, maxRadius, edge: [g.flat ? touch[1] : pts[0], touch[0]] };
+}
+
+function sizedDial(p, measure) {
   const full = design(p, measure);
   const { flat, height: maxHeight, profile } = full.gnomon;
   // Beim Trapez steigt die Kante über ihre Länge an, darunter muss noch Wandstärke bleiben.

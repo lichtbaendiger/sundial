@@ -24,6 +24,10 @@ const CASES = {
   'Südostwand, breites Rechteck': { azimuth: 130, shape: 'eckig', width: 300, height: 120 },
   'Ostwand, hohes Rechteck': { azimuth: 92, shape: 'eckig', width: 100, height: 220 },
   'Boden, niedriges Dreieck': { mount: 'boden', azimuth: null, gnomonHeight: 25 },
+  'Boden, runde Spitze': { mount: 'boden', azimuth: null, tipRadius: 8 },
+  'Südostwand, runde Spitze': { azimuth: 140, tipRadius: 99 },
+  'Ostwand, runde Ecken': { azimuth: 90, shape: 'eckig', tipRadius: 12 },
+  'Westwand, runde Ecken': { azimuth: 258, tipRadius: 99 },
   'Ostwand, niedriges Trapez': { azimuth: 90, shape: 'eckig', gnomonHeight: 20 },
   'Westwand, niedriges Trapez': { azimuth: 258, gnomonHeight: 30 },
   Südwand: {},
@@ -38,8 +42,7 @@ const dialFor = (c) => { const p = { ...BASE, ...c }; return [p, createDial(p, (
 for (const [name, c] of Object.entries(CASES)) {
   test(`${name}: Schatten der Dreieckskante liegt ganzjährig auf der Stundenlinie`, () => {
     const [p, d] = dialFor(c);
-    const g = d.gnomon, prof = g.profile;
-    const [e0, e1] = g.flat ? [prof[3], prof[2]] : [prof[0], prof[2]];
+    const g = d.gnomon, [e0, e1] = g.edge;
     let checked = 0;
     for (const l of d.lines) for (let dec = -23; dec <= 23; dec += 4.6) {
       const s = sunVector(hourAngle(l.clock, p.utcOffset, p.lon), dec, p.lat);
@@ -164,6 +167,34 @@ test('Eckenradius von scharf bis halbrund', async () => {
       const m = await buildModel({ ...d, holes: [] }, font, { plate: 5, relief: 1.2 });
       const area = width * height - (4 - Math.PI) * r * r;
       assert.ok(Math.abs(m.body.volume / 5 / area - 1) < 0.003, `${tag}: Fläche ${m.body.volume / 5} statt ${area}`);
+    }
+  }
+});
+
+test('Rundung oben am Schattendreieck', async () => {
+  const cases = [{ mount: 'boden', azimuth: null }, { azimuth: 180 }, { azimuth: 90 }, { azimuth: 256 }, { mount: 'boden', azimuth: null, lat: 5 },
+    { mount: 'boden', azimuth: null, lat: 82 }, { mount: 'boden', azimuth: null, gnomonHeight: 20 }, { azimuth: 90, gnomonHeight: 12 }];
+  for (const c of cases) {
+    const sharp = dialFor(c)[1];
+    for (const tipRadius of [0.5, 3, sharp.gnomon.maxRadius, 999]) {
+      const d = dialFor({ ...c, tipRadius })[1], g = d.gnomon, tag = `${JSON.stringify(c)} r${tipRadius}`;
+      const r = Math.min(tipRadius, g.maxRadius);
+      assert.deepEqual(d.lines, sharp.lines);
+      const top = (q) => Math.max(...q.gnomon.profile.map((v) => v[1]));
+      assert.ok(top(d) <= top(sharp) + 1e-9, tag);
+      const len = (e) => Math.hypot(e[1][0] - e[0][0], e[1][1] - e[0][1]);
+      assert.ok(len(g.edge) >= 0.399 * len(sharp.gnomon.edge), tag);
+      // Profil bleibt konvex, und der Krümmungsradius stimmt
+      const q = g.profile, n = q.length;
+      for (let i = 0; i < n; i++) {
+        const [a, b, e] = [q[i], q[(i + 1) % n], q[(i + 2) % n]];
+        assert.ok((b[0] - a[0]) * (e[1] - b[1]) - (b[1] - a[1]) * (e[0] - b[0]) > -1e-9, tag);
+      }
+      const [a, b, e] = q.slice(2, 5), A = Math.hypot(b[0] - e[0], b[1] - e[1]), B = Math.hypot(a[0] - e[0], a[1] - e[1]), C = Math.hypot(a[0] - b[0], a[1] - b[1]);
+      const area = Math.abs((b[0] - a[0]) * (e[1] - a[1]) - (b[1] - a[1]) * (e[0] - a[0])) / 2;
+      assert.ok(Math.abs(A * B * C / (4 * area) - r) < 1e-6 * Math.max(1, r) + 1e-6, tag);
+      const m = await buildModel(d, font, { plate: 5, relief: 1.2 });
+      assert.ok(Math.abs(m.height - 5 - Math.max(1.2, top(d))) < 1e-9, tag);
     }
   }
 });

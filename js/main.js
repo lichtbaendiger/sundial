@@ -15,7 +15,7 @@ const state = {
   time: null, colors: 'zwei', shape: 'rund', roman: false, font: 'cinzel', customFont: null,
   halfHours: true, holes: false, format: 'stl',
   size: 160, width: 200, height: 140, corner: 14, digitHeight: 9, plate: 5, relief: 1.2, gnomonWidth: 3,
-  gnomonHeight: null, // null: so hoch, wie es auf die Platte passt
+  tipRadius: 0, gnomonHeight: null, // null: so hoch, wie es auf die Platte passt
 };
 const touched = new Set();
 
@@ -276,6 +276,7 @@ const SLIDERS = [
   ['plate', 'Dicke der Platte', 2, 12, 0.2],
   ['relief', 'Höhe der erhabenen Schrift', 0.4, 3, 0.2],
   ['gnomonHeight', 'Höhe des Schattendreiecks', 5, 100, 1],
+  ['tipRadius', 'Rundung der Spitze', 0, 20, 0.5],
   ['gnomonWidth', 'Dicke des Schattendreiecks', 1.2, 8, 0.2],
 ];
 for (const [key, label, min, max, step] of SLIDERS) {
@@ -317,10 +318,13 @@ function showSliders() {
 showSliders();
 
 /** Wie hoch das Dreieck sein darf, hängt von Platte, Standort und Richtung ab. */
-function limitGnomon({ minHeight, maxHeight }) {
+function limitGnomon({ minHeight, maxHeight, maxRadius, flat }) {
   const i = $('#r-gnomonHeight');
   i.min = Math.ceil(minHeight);
   i.max = Math.max(+i.min, Math.round(maxHeight));
+  const r = $('#r-tipRadius');
+  r.max = Math.floor(maxRadius * 2) / 2;
+  r.closest('label').querySelector('span').textContent = flat ? 'Rundung der oberen Ecken' : 'Rundung der Spitze';
   showSliders();
 }
 
@@ -381,7 +385,7 @@ async function build() {
     dirty = false;
     dial = createDial({
       mount: state.mount, lat: state.lat, lon: state.lon, azimuth: azimuth(), utcOffset: utcOffset(),
-      shape: state.shape === 'rund' ? 'rund' : 'eckig', width: plateSize()[0], height: plateSize()[1], corner: state.corner, digitHeight: state.digitHeight, gnomonWidth: state.gnomonWidth, gnomonHeight: state.gnomonHeight,
+      shape: state.shape === 'rund' ? 'rund' : 'eckig', width: plateSize()[0], height: plateSize()[1], corner: state.corner, digitHeight: state.digitHeight, gnomonWidth: state.gnomonWidth, gnomonHeight: state.gnomonHeight, tipRadius: state.tipRadius,
       roman: state.roman, halfHours: state.halfHours, holes: state.holes,
     }, (t) => font.shape(t));
     limitGnomon(dial.gnomon);
