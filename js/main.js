@@ -134,6 +134,7 @@ function say(sel, text, bad = false) {
   const el = $(sel);
   el.textContent = text;
   el.classList.toggle('fehler', bad);
+  if (text) el.scrollIntoView({ block: 'nearest' });
 }
 
 $('#suche').onsubmit = async (e) => {

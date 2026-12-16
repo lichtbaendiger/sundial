@@ -54,7 +54,7 @@ Bei Ost- und Westwänden und nahe am Äquator verläuft die Erdachse fast parall
 
 ## Fremde Bestandteile
 
-Kartendaten © [OpenStreetMap-Mitwirkende](https://www.openstreetmap.org/copyright), Ortssuche über [Nominatim](https://nominatim.org/).
+Kartendaten © [OpenStreetMap-Mitwirkende](https://www.openstreetmap.org/copyright), Ortssuche über [Nominatim](https://nominatim.org/), ersatzweise über [Photon](https://photon.komoot.io/).
 Die öffentlichen Server sind für geringe Nutzung gedacht ([Kacheln](https://operations.osmfoundation.org/policies/tiles/), [Nominatim](https://operations.osmfoundation.org/policies/nominatim/)).
 
 Im Ordner `vendor/` liegen [three.js](https://threejs.org/) (MIT), [Leaflet](https://leafletjs.com/) (BSD-2-Clause), [Manifold](https://github.com/elalish/manifold) (Apache-2.0), [opentype.js](https://opentype.js.org/) (MIT), [fflate](https://github.com/101arrowz/fflate) (MIT) und [tz-lookup](https://github.com/photostructure/tz-lookup) (CC0). Die Schriften in `fonts/` stehen unter der SIL Open Font License. Die Lizenztexte liegen jeweils daneben.

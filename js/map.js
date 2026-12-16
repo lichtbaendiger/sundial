@@ -103,17 +103,43 @@ export class SiteMap {
   }
 }
 
-/** Ortssuche über Nominatim. Nur auf ausdrückliches Absenden, keine Vorschläge beim Tippen. */
+/**
+ * Ortssuche in den OpenStreetMap-Daten. Nur auf ausdrückliches Absenden, keine
+ * Vorschläge beim Tippen. Antwortet Nominatim nicht, springt Photon ein.
+ */
 export async function searchPlace(query) {
-  const url = new URL('https://nominatim.openstreetmap.org/search');
-  url.search = new URLSearchParams({ q: query, format: 'jsonv2', limit: '6', 'accept-language': 'de' });
-  const r = await fetch(url);
+  try { return await nominatim(query); } catch { return photon(query); }
+}
+
+async function getJSON(base, params) {
+  const url = new URL(base);
+  url.search = new URLSearchParams(params);
+  const r = await fetch(url, { signal: AbortSignal.timeout(8000) });
   if (!r.ok) throw new Error(String(r.status));
-  return (await r.json()).map((o) => ({
+  return r.json();
+}
+
+async function nominatim(q) {
+  const hits = await getJSON('https://nominatim.openstreetmap.org/search', { q, format: 'jsonv2', limit: '6', 'accept-language': 'de' });
+  return hits.map((o) => ({
     lat: +o.lat, lon: +o.lon, label: o.display_name,
     name: o.name || o.display_name.split(',')[0],
     zoom: o.boundingbox ? zoomFor(o.boundingbox.map(Number)) : 17,
   }));
+}
+
+async function photon(q) {
+  const { features } = await getJSON('https://photon.komoot.io/api/', { q, limit: '6', lang: 'de' });
+  return features.map(({ geometry, properties: o }) => {
+    const street = [o.street, o.housenumber].filter(Boolean).join(' ');
+    const parts = [o.name, street, [o.postcode, o.city].filter(Boolean).join(' '), o.state, o.country].filter(Boolean);
+    const [w, n, e, s] = o.extent ?? [];
+    return {
+      lat: geometry.coordinates[1], lon: geometry.coordinates[0],
+      label: [...new Set(parts)].join(', '), name: o.name || street || parts[0],
+      zoom: o.extent ? zoomFor([s, n, w, e]) : 19,
+    };
+  });
 }
 
 const zoomFor = ([s, n, w, e]) => Math.max(5, Math.min(19, Math.floor(Math.log2(360 / Math.max(n - s, (e - w) / 2, 1e-4)))));
